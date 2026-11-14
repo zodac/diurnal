@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@../ai-sandbox/rules/CLAUDE.md
+
 ## Hard rules
 
 These bind before any other document is read, and several are enforced by a `PreToolUse` hook in
@@ -21,7 +23,8 @@ These bind before any other document is read, and several are enforced by a `Pre
 
 > **NEVER create a git branch without explicit permission.** All work happens directly on `master` — no feature
 > branches, no working branches, regardless of how large the change is. If a branch genuinely seems necessary, ask
-> first and proceed only on an explicit yes.
+> first and proceed only on an explicit yes. (Enforced by ai-sandbox's shared `rules/hooks/guard-git-branch.sh`,
+> not by a guard in `.claude/hooks/`.)
 
 > **NEVER modify an existing migration file — not the SQL, not even a comment or a whitespace.** This is absolute:
 > it applies to brand-new/uncommitted migrations, to "minor" tweaks, to fixing a typo, and to reverting a change

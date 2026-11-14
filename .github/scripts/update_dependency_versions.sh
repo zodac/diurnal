@@ -19,6 +19,8 @@
 #                 - The Playwright pin in ai-sandbox-configuration/Dockerfile (follows tests/package.json)
 #                 - Debian packages in the main Dockerfile's screenshots stage (# BEGIN/END DEBIAN
 #                   PACKAGES block — cwebp, on the Postgres/Debian base)
+#                 - Debian packages in ai-sandbox-configuration/Dockerfile, by the ai-sandbox submodule's
+#                   `sandbox.sh update-versions --project-only --packages-only` (on the base's Debian release)
 #                 - Docker image pins AND the pinned eslint toolchain (eslint, @eslint/js,
 #                   @typescript-eslint, globals, typescript) in .github/scripts/lint_and_tests.sh
 #                   (node when confirmed; hadolint + markdownlint-cli2 + shellcheck + grype + qodana
@@ -63,8 +65,8 @@ set -euo pipefail
 
 DOCKERFILE="./Dockerfile"
 SANDBOX_DOCKERFILE="./ai-sandbox-configuration/Dockerfile"
-# The shared base image the project layer builds on: its Debian release is the one the sandbox runs.
-AI_SANDBOX_BASE_DOCKERFILE="./ai-sandbox/image/base/Dockerfile"
+# The ai-sandbox submodule, whose update-versions bumps the sandbox layer's Debian packages.
+AI_SANDBOX_DIR="./ai-sandbox"
 POM_XML="./pom.xml"
 WORKFLOWS_DIR=".github/workflows"
 GITMODULES_FILE=".gitmodules"
@@ -496,16 +498,36 @@ update_busybox() {
     ok "busybox updated → ${latest}"
 }
 
-# ── 2d. The sandbox's Debian release (follows the ai-sandbox base) ────────────
-# The sandbox runs on the shared ai-sandbox base image, so ITS Debian release (the `FROM debian:X.Y` in
-# ai-sandbox/image/base/Dockerfile, bumped in that repo and arriving with the submodule's tag) is the one
-# that matters. The project layer has no Debian tag of its own to bump; update_apt_packages resolves its
-# pins against this release, since a pin resolved against a newer point release than the base runs could
-# fail to install there.
+# ── 2d. The sandbox's Debian packages (the ai-sandbox submodule's updater) ─────
+# The pins in ai-sandbox-configuration/Dockerfile's BEGIN/END DEBIAN PACKAGES block, moved by the
+# submodule's own `sandbox.sh update-versions --project-only --packages-only`: it resolves each package
+# against the shared base's Debian release (ai-sandbox/image/base/Dockerfile, arriving with the submodule's
+# tag - the one the sandbox runs on, since a pin resolved against a newer point release could fail to
+# install there) and touches no FROM line, which stay this script's (the jdk/maven stages above). All or
+# nothing: a package with no candidate leaves every pin as it was.
 
-# The ai-sandbox base's Debian image (`debian:X.Y`), or nothing if the submodule isn't checked out.
-ai_sandbox_debian() {
-    grep -oP '^FROM\s+\Kdebian:[0-9]+\.[0-9]+' "${AI_SANDBOX_BASE_DOCKERFILE}" 2>/dev/null | tail -1 || true
+update_sandbox_packages() {
+    echo
+    echo "🔍 Updating the Debian packages in ${SANDBOX_DOCKERFILE} (ai-sandbox update-versions)..."
+
+    local before output status=0 line package version old changes=0
+    before=$(<"${SANDBOX_DOCKERFILE}")
+    output=$("${AI_SANDBOX_DIR}/sandbox.sh" update-versions --project-only --packages-only 2>&1) || status=$?
+    if [[ "${status}" -ne 0 ]]; then
+        echo "${output}" >&2
+        return "${status}"
+    fi
+    while IFS= read -r line; do
+        [[ "${line}" =~ ^[[:space:]]+([a-z0-9.+-]+)\ →\ (.+)$ ]] || continue
+        package="${BASH_REMATCH[1]}"
+        version="${BASH_REMATCH[2]}"
+        old=$(grep -oP "^\s+\Q${package}\E=\"\K[^\"]+" <<< "${before}" || true)
+        echo "  ${package}: ${old} → ${version}"
+        changes=$((changes + 1))
+    done <<< "${output}"
+    if [[ "${changes}" -eq 0 ]]; then
+        ok "Sandbox Debian packages up-to-date"
+    fi
 }
 
 # ── 3b. lint_and_tests.sh Docker image pins ───────────────────────────────────
@@ -865,8 +887,8 @@ update_sandbox_playwright() {
 #     blocks are stripped so they install cleanly in the context image.
 #   - Updates each package's pinned version in-place via sed
 # Both labels share this logic (apt on both distros); the label only picks the markers and the
-# base image (the Ubuntu-based eclipse-temurin jre stage vs. the Debian sandbox base). A stage built
-# `FROM ${BASE_IMAGE}` is resolved against the plain Debian image of the ai-sandbox base's release.
+# base image (the Ubuntu-based eclipse-temurin jre stage vs. the Debian screenshots stage). The main
+# Dockerfile only: the sandbox layer's packages are section 2d's.
 # Best-effort per section.
 
 _parse_apt_candidates() {
@@ -905,13 +927,6 @@ update_apt_packages() {
         if [[ -z "${base_image}" ]]; then
             warn "Could not determine base image for section ${section}, skipping"
             continue
-        fi
-        if [[ "${base_image}" == "\${BASE_IMAGE}" ]]; then
-            base_image=$(ai_sandbox_debian)
-            if [[ -z "${base_image}" ]]; then
-                warn "Could not read the ai-sandbox base's Debian release for section ${section}, skipping"
-                continue
-            fi
         fi
         echo "    Base image: ${base_image}"
 
@@ -1462,13 +1477,13 @@ update_perf_script || warn "k6 image update failed, continuing..."
 update_npm_packages || warn "npm package update failed, continuing..."
 update_sandbox_playwright || warn "Sandbox Playwright pin update failed, continuing..."
 
-# Before the apt section below: it resolves the sandbox layer's package candidates against the Debian
-# release of the ai-sandbox base, so the submodule must already be at its target tag by that point.
+# Before the sandbox packages below: they are resolved against the Debian release of the ai-sandbox base,
+# so the submodule must already be at its target tag by that point.
 update_submodules      || warn "Submodules update failed, continuing..."
 
 update_apt_packages "${DOCKERFILE}"         "UBUNTU" || warn "Ubuntu packages update failed for Dockerfile, continuing..."
 update_apt_packages "${DOCKERFILE}"         "DEBIAN" || warn "Debian packages update failed for Dockerfile, continuing..."
-update_apt_packages "${SANDBOX_DOCKERFILE}" "DEBIAN" || warn "Debian packages update failed for ai-sandbox-configuration/Dockerfile, continuing..."
+update_sandbox_packages                             || warn "Debian packages update failed for ai-sandbox-configuration/Dockerfile, continuing..."
 update_alpine_packages "${DOCKERFILE}"              || warn "Alpine packages update failed for Dockerfile, continuing..."
 
 update_github_actions  || warn "GitHub Actions update failed, continuing..."

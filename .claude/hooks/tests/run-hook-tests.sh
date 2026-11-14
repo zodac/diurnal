@@ -203,29 +203,6 @@ allows_command "grep -n image docker-compose.yml"
 allows_command "echo 'do not use docker-compose up'"
 
 # ---------------------------------------------------------------------------------------------------------
-current_hook="guard-git-branch.sh"
-# ---------------------------------------------------------------------------------------------------------
-
-blocks_command "git checkout -b feature/x"
-blocks_command "git checkout -B feature/x"
-blocks_command "git switch -c feature/x"
-blocks_command "git switch -C feature/x"
-blocks_command "git branch new-branch"
-blocks_command "git branch --track other origin/other"
-blocks_command "cd /work && git checkout -b tmp"
-
-allows_command "git checkout master"
-allows_command "git switch master"
-allows_command "git checkout -- VERSION"
-allows_command "git branch"
-allows_command "git branch -a"
-allows_command "git branch --list"
-allows_command "git branch -d old-branch"
-allows_command "git branch -D old-branch"
-allows_command "git status --short"
-allows_command "git log --oneline -5"
-
-# ---------------------------------------------------------------------------------------------------------
 
 echo
 if [[ "${failed}" -eq 0 ]]; then

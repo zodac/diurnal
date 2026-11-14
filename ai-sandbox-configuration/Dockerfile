@@ -26,9 +26,9 @@ FROM maven:3.10.0-eclipse-temurin-27 AS maven
 # ── Playwright Chromium's OS shared libs: the package LIST (libnspr4, libnss3, …) ─
 # Playwright's own `install-deps` resolves the correct set (the names drift across Debian releases), run
 # on a copy of the shared base so the list is exactly what the runtime stage is missing. The browser
-# BINARY stays out of the image, to avoid baking ~150MB of Chromium into every layer:
-# setup.d/20-playwright.sh downloads it into the `pw` cache volume on first open. The pin below follows
-# tests/package.json, kept in step by .github/scripts/update_dependency_versions.sh.
+# BINARY stays out of the image, to avoid baking ~150MB of Chromium into every layer: the sandbox's own
+# setup (ai-sandbox/image/final/setup.sh) downloads it into the `pw` cache volume on first open. The pin
+# below follows tests/package.json, kept in step by .github/scripts/update_dependency_versions.sh.
 FROM ${BASE_IMAGE} AS playwright-deps
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008,DL3009
