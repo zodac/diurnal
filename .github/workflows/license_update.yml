@@ -50,6 +50,9 @@ jobs:
       - name: Run linters and unit/integration tests
         id: application_tests
         if: env.has_changes == 'true'
+        # See PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS in .github/scripts/lint_and_tests.sh.
+        env:
+          PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS: 'true'
         run: mvn clean install -Dlint -Dtests -Dcss.build.skip=true
 
       - name: Commit changes

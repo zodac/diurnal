@@ -6,7 +6,7 @@
     <parent>
         <groupId>net.zodac</groupId>
         <artifactId>parent-pom</artifactId>
-        <version>1.2.5</version>
+        <version>1.2.6</version>
     </parent>
 
     <artifactId>diurnal</artifactId>
@@ -283,6 +283,55 @@
                             </arguments>
                         </configuration>
                     </execution>
+                    <!--
+                        The name-only module descriptor (src/main/module-descriptor/module-info.java explains why it
+                        exists). Two steps, and their phases are the point:
+                          - process-classes REMOVES any copy a previous build left in target/classes. testCompile runs
+                            next, and on finding a module-info.class there it compiles the tests INTO that module - which
+                            then cannot see the classpath (com.sun.net.httpserver, among others). A build without
+                            `clean` would otherwise break on the second run.
+                          - prepare-package COMPILES it, after every unit test has run and before jar:jar and
+                            quarkus:build (package), which is the reader it exists for.
+                        It is plain javac rather than a second maven-compiler-plugin execution: compiling a module
+                        descriptor through the plugin resolves the whole dependency set as a module path, which warns
+                        on every build about a Quarkus jar it cannot read as a module. Failsafe, which runs the ITs
+                        AFTER this, is pinned to the classpath in the -Dall profile.
+                    -->
+                    <execution>
+                        <id>module-descriptor-remove</id>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <phase>process-classes</phase>
+                        <configuration>
+                            <executable>rm</executable>
+                            <arguments>
+                                <argument>-f</argument>
+                                <argument>${project.build.outputDirectory}/module-info.class</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>module-descriptor-compile</id>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <phase>prepare-package</phase>
+                        <configuration>
+                            <executable>${java.home}/bin/javac</executable>
+                            <arguments>
+                                <!-- NOT ${java-release}: Quarkus 4.0.1 parses this file with smallrye-classfile, which
+                                     rejects Java 27's class file version 71 ("Unsupported class file version") and
+                                     fails the build. A descriptor holding only a name means the same at any release,
+                                     so it is pinned to the 25 LTS; raise it once Quarkus reads newer class files. -->
+                                <argument>--release</argument>
+                                <argument>25</argument>
+                                <argument>-d</argument>
+                                <argument>${project.build.outputDirectory}</argument>
+                                <argument>${project.basedir}/src/main/module-descriptor/module-info.java</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <!-- Coverage. The parent already manages this plugin's version, rules and executions
@@ -355,6 +404,12 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
+                <!-- legacyMode: run javadoc on the classpath, as for any non-JPMS project. It shares the prepare-package
+                     phase with the name-only module-info.class (see the module-descriptor executions), and on finding
+                     that in target/classes it would otherwise document the app as a module that reads nothing. -->
+                <configuration>
+                    <legacyMode>true</legacyMode>
+                </configuration>
                 <!-- Re-bound from phase 'install' -> 'prepare-package' so lints execute before IT/e2e -->
                 <executions>
                     <execution>
@@ -581,6 +636,10 @@
                                     <includes>
                                         <include>**/*IT.java</include>
                                     </includes>
+                                    <!-- The ITs run after the name-only module-info.class is compiled into target/classes
+                                         (see the module-descriptor executions), and on finding one Failsafe would move
+                                         them onto the module path. The app is a classpath app; keep them there. -->
+                                    <useModulePath>false</useModulePath>
                                     <!-- Pin JVM default TZ to UTC (matches app.timezone in the test
                                          profile); a non-UTC host can't shift IT date assertions. -->
                                     <argLine>@{argLine} -Duser.timezone=UTC</argLine>

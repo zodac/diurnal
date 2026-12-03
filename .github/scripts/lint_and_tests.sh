@@ -804,7 +804,13 @@ build_mvn_docker_cmd() {
         -v "${PWD}:${PWD}" -w "${PWD}"
         -v "${HOME}:${HOME}" -e "HOME=${HOME}"
         -e "DB_HOST=${DEV_DB_SERVICE}"
+        -e "PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS=true"
         -u "${host_uid}:${host_gid}")
+    # PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS: PMD (7.27+) warns on every build that the aux classpath
+    # maven-pmd-plugin hands it carries no lib/jrt-fs.jar, so it falls back to the JDK running it - which here
+    # IS the JDK the code targets (MVN_JDK_IMAGE, the java-release major), so the fallback is correct and the
+    # warning is noise. The plugin has no setting to add jrt-fs.jar, and PMD reads this switch ONLY from the
+    # environment, so no pom can turn it off; it is set wherever Maven runs the linters (license_update.yml too).
     [[ -n "${socket_gid}" ]] && MVN_DOCKER_RUN+=(--group-add "${socket_gid}")
 
     # The SonarQube analysis runs INSIDE this container - it is a goal of the same `mvn ... -Dsonarqube`
