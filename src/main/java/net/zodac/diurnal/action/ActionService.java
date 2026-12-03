@@ -19,6 +19,7 @@ package net.zodac.diurnal.action;
 
 import io.quarkus.hibernate.orm.panache.Panache;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.EntityExistsException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.SplittableRandom;
@@ -87,9 +88,10 @@ class ActionService {
         // surface actions_user_name_unique as a 500 at commit. Flushing here forces the INSERT now, turning that race into the same DuplicateName
         // result. The failed flush marks the (caller-owned) transaction rollback-only, so nothing persists and the in-memory error response is
         // preserved (Quarkus rolls back cleanly rather than committing).
+        // Hibernate ORM 8's flush reports the violation wrapped in an EntityExistsException; ORM 7 threw it bare, so both are caught.
         try {
             Panache.getEntityManager().flush();
-        } catch (final ConstraintViolationException e) {
+        } catch (final ConstraintViolationException | EntityExistsException e) {
             LOGGER.debug("Concurrent duplicate action name '{}' for user {}", normName, user.email, e);
             return new ActionResult.DuplicateName(normName);
         }

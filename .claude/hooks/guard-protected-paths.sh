@@ -20,6 +20,9 @@
 # Contract: reads the hook payload on stdin, exits 2 to block (stderr is fed back to the model), 0 to allow.
 
 set -euo pipefail
+# inherit_errexit: a command substitution keeps `set -e`, so a function called in one, as in
+# `x="$(f)"`, stops at its first failing command instead of carrying on (ShellCheck SC2311).
+shopt -s inherit_errexit
 
 readonly BLOCK=2
 

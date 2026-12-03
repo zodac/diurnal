@@ -21,6 +21,7 @@ import io.quarkus.hibernate.orm.panache.Panache;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityExistsException;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -187,9 +188,10 @@ public class RegistrationService {
         // The duplicate-email pre-check in register() is a TOCTOU: two concurrent registrations of the same email can both pass it, and the loser
         // would otherwise surface the users_email_unique violation as a 500 at commit. Flushing here forces the INSERT now, turning that race into a
         // DuplicateEmail result; the failed flush marks this transaction rollback-only, so nothing is persisted (Quarkus rolls back cleanly).
+        // Hibernate ORM 8's flush reports the violation wrapped in an EntityExistsException; ORM 7 threw it bare, so both are caught.
         try {
             Panache.getEntityManager().flush();
-        } catch (final ConstraintViolationException e) {
+        } catch (final ConstraintViolationException | EntityExistsException e) {
             LOGGER.debug("Concurrent duplicate registration for email: {}", email, e);
             return new RegistrationResult.DuplicateEmail();
         }

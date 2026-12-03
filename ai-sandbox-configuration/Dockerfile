@@ -20,8 +20,8 @@ ARG BASE_IMAGE
 # Each is only mined for its self-contained toolchain directory; none of their base OS reaches the image.
 #   JDK   - self-contained under /opt/java/openjdk, portable onto glibc Debian.
 #   Maven - pure Java + shell under /usr/share/maven; the image's own JDK is unused.
-FROM eclipse-temurin:27_35-jdk AS jdk
-FROM maven:3.10.0-eclipse-temurin-27 AS maven
+FROM eclipse-temurin:27.0.1.1_4-jdk AS jdk
+FROM maven:3.10.2-eclipse-temurin-27 AS maven
 
 # ── Playwright Chromium's OS shared libs: the package LIST (libnspr4, libnss3, …) ─
 # Playwright's own `install-deps` resolves the correct set (the names drift across Debian releases), run
@@ -35,7 +35,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN --mount=type=cache,id=playwright-apt-cache,target=/var/cache/apt,sharing=locked --mount=type=cache,id=playwright-npm,target=/root/.npm,sharing=locked \
     apt-get update \
     && apt-mark showmanual | sort > /tmp/before \
-    && npx --yes playwright@1.65.0 install-deps chromium \
+    && npx --yes playwright@1.65.2 install-deps chromium \
     && apt-mark showmanual | sort | comm -13 /tmp/before - > /playwright-packages.txt \
     && test -s /playwright-packages.txt
 

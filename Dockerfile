@@ -14,7 +14,7 @@ ARG GENERATE_PREVIEWS=true
 # only the image ships the minified form, which the smoke tier then exercises). Kept in its own
 # stage so the Node toolchain never reaches the build or runtime images; the build stage copies the
 # outputs in below.
-FROM node:26.13.0-alpine AS css
+FROM node:26.14.0-alpine AS css
 # Mirror the repo layout (frontend/ next to src/ and scripts/) so the npm scripts' relative
 # ../src and ../scripts paths resolve exactly as they do in the working tree.
 WORKDIR /css/frontend
@@ -37,7 +37,7 @@ RUN npm run css && npm run vendor && npm run js:min
 # in its own stage so ImageMagick / librsvg / optipng never reach the build or runtime images. librsvg
 # is ImageMagick's SVG-rendering backend; imagemagick also packs the .ico. PNGs land in
 # src/main/resources/META-INF/resources/img; favicon.ico lands at the web root (one level up).
-FROM node:26.13.0-alpine AS icons
+FROM node:26.14.0-alpine AS icons
 
 # BEGIN ALPINE PACKAGES
 RUN apk add --no-cache  \
@@ -58,7 +58,7 @@ RUN node scripts/generate-favicons.cjs
 # them) and is not content-hashed; it just needs to boot and paint a styled calendar, so it carries the
 # compiled CSS + JS from the css stage. Only built when GENERATE_PREVIEWS=true (pulled in by the
 # screenshots stage below); otherwise it is pruned from the graph.
-FROM maven:3.10.0-eclipse-temurin-27 AS previewbuild
+FROM maven:3.10.2-eclipse-temurin-27 AS previewbuild
 WORKDIR /pbuild
 COPY pom.xml .
 RUN --mount=type=cache,target=/root/.m2 mvn dependency:go-offline -q
@@ -75,11 +75,11 @@ COPY --from=css /css/src/main/resources/META-INF/resources/js/ \
 RUN --mount=type=cache,target=/root/.m2 mvn package -DskipTests -Dcss.build.skip=true -q
 
 # ── Stage 4: build a minimal custom JRE with jlink ───────────────────────────
-FROM eclipse-temurin:27_35-jdk AS jre
+FROM eclipse-temurin:27.0.1.1_4-jdk AS jre
 
 # BEGIN UBUNTU PACKAGES
 RUN apt-get update && apt-get install -yqq --no-install-recommends \
-        binutils="2.46-3ubuntu2" \
+        binutils="2.46-3ubuntu2.1" \
     && \
     apt-get autoremove && \
     apt-get clean && \
@@ -156,7 +156,7 @@ RUN jlink --compress=zip-9 \
 # Chromium runs; the alpine/musl node used by the css/icons stages can't host Playwright). It has no
 # Node, so we copy Node in from this pinned image. Same Node version as the css stage; kept in sync by
 # update_dependency_versions.sh (the Dockerfile's -trixie tag alongside the -alpine ones).
-FROM node:26.13.0-trixie AS nodesrc
+FROM node:26.14.0-trixie AS nodesrc
 
 # ── Stage 5b: generate the in-app preview thumbnails ─────────────────────────
 # Boots a throwaway Postgres + the previewbuild fast-jar + headless Chromium and drives the generator
@@ -167,7 +167,7 @@ FROM node:26.13.0-trixie AS nodesrc
 # Based on the SAME Postgres MAJOR the app runs against in production (the postgres:*-alpine pins in the
 # compose files); this is the Debian variant of that exact version so Chromium runs. update_postgres in
 # update_dependency_versions.sh bumps this tag in lockstep with the compose pins.
-FROM postgres:18.6 AS screenshots
+FROM postgres:18.7 AS screenshots
 ENV DEBIAN_FRONTEND=noninteractive
 # Node (from the pinned trixie image above) to run the generator; glibc, hosts Playwright's Chromium.
 COPY --from=nodesrc /usr/local /usr/local
@@ -249,7 +249,7 @@ COPY --from=screenshots /gen/docs/screenshots/ /
 # false — so the build stage's COPY is identical either way and BuildKit only builds the screenshots/
 # previewbuild stages when previews are actually wanted.
 FROM screenshots AS previews-true
-FROM busybox:1.37.0-musl AS previews-false
+FROM busybox:1.38.0-musl AS previews-false
 RUN mkdir -p /gen/src/main/resources/META-INF/resources/img/settings
 # GENERATE_PREVIEWS is the global ARG declared at the top of the file; it is usable directly in a FROM.
 # hadolint can't statically resolve the ARG-interpolated stage name to an internal stage alias, so it
@@ -258,7 +258,7 @@ RUN mkdir -p /gen/src/main/resources/META-INF/resources/img/settings
 FROM previews-${GENERATE_PREVIEWS} AS previews
 
 # ── Stage 7: build the Quarkus app ───────────────────────────────────────────
-FROM maven:3.10.0-eclipse-temurin-27 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /build
 COPY pom.xml .
 RUN --mount=type=cache,target=/root/.m2 mvn dependency:go-offline -q
@@ -312,7 +312,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn package -DskipTests -Dcss.build.skip
 # ── Stage 8: static busybox (wget for the healthcheck, sh for the ENTRYPOINT) ─
 # busybox:*-musl is fully statically linked, so the binary runs unchanged on the glibc distroless
 # base. It is the only "shell tool" we add — distroless ships no wget/curl/sh of its own.
-FROM busybox:1.37.0-musl AS shell
+FROM busybox:1.38.0-musl AS shell
 
 # ── Stage 9: runtime (distroless, non-root) ──────────────────────────────────
 # distroless/base-nossl-debian13 = glibc + ca-certificates + tzdata + /tmp, and nothing else (no shell,

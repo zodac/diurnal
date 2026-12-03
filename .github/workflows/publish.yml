@@ -91,7 +91,7 @@ jobs:
           cache-enabled: false
           java-distribution: 'temurin'
           java-version: '27'
-          maven-version: '3.10.0'
+          maven-version: '3.10.2'
 
       - name: Restore the Maven repository
         uses: actions/cache/restore@v6.1.0
@@ -190,7 +190,7 @@ jobs:
         if: steps.gate.outputs.selected != ''
         uses: actions/setup-node@v7.1.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.14.0'
 
       # checkout-enabled: the checkout above already ran, WITH submodules. Left at its default this action
       # checks the repository out a second time, and its own checkout takes no submodules - so the shared
@@ -210,7 +210,7 @@ jobs:
           cache-enabled: false
           java-distribution: 'temurin'
           java-version: '27'
-          maven-version: '3.10.0'
+          maven-version: '3.10.2'
 
       # The Maven tier runs inside MVN_BUILD_IMAGE (see build_mvn_docker_cmd) with the host's $HOME bind-
       # mounted and -Dmaven.repo.local pointed into it, so the container resolves into THIS directory - the
@@ -324,7 +324,7 @@ jobs:
         if: steps.gate.outputs.selected != ''
         uses: actions/setup-node@v7.1.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.14.0'
 
       - name: Cache Playwright browsers
         id: playwright-cache
@@ -436,7 +436,7 @@ jobs:
           cache-enabled: false
           java-distribution: 'temurin'
           java-version: '27'
-          maven-version: '3.10.0'
+          maven-version: '3.10.2'
 
       - name: Seed the parent POM for the scan's resolution guard
         if: steps.gate.outputs.selected != ''
@@ -649,7 +649,7 @@ jobs:
           cache-enabled: false
           java-distribution: 'temurin'
           java-version: '27'
-          maven-version: '3.10.0'
+          maven-version: '3.10.2'
 
       # LOAD-BEARING, and the reason Maven is set up in a job that only builds an image. `publish` runs
       # this same command before its own build, and the Dockerfile COPYs pom.xml into both the
@@ -737,7 +737,7 @@ jobs:
           cache-enabled: false
           java-distribution: 'temurin'
           java-version: '27'
-          maven-version: '3.10.0'
+          maven-version: '3.10.2'
 
       - name: Set Maven version from VERSION file
         run: mvn versions:set -DnewVersion="${VERSION}" -DgenerateBackupPoms=false

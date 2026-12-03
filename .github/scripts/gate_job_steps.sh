@@ -25,6 +25,9 @@
 #                  ./gate_job_steps.sh 'docker,java' 'docker,java:smoke'   -> docker,java:smoke
 
 set -euo pipefail
+# inherit_errexit: a command substitution keeps `set -e`, so a function called in one, as in
+# `x="$(f)"`, stops at its first failing command instead of carrying on (ShellCheck SC2311).
+shopt -s inherit_errexit
 
 if [[ "$#" -ne 2 ]]; then
     echo "Usage: $(basename "${0}") <requested> <job-steps>" >&2

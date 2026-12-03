@@ -18,7 +18,7 @@
 package net.zodac.diurnal.persistence;
 
 import io.quarkus.hibernate.orm.panache.Panache;
-import jakarta.persistence.Query;
+import jakarta.persistence.StatementOrTypedQuery;
 
 /**
  * One native SQL statement being prepared and run, with the named parameters bound through typed {@link QueryParameter} tokens rather than bare
@@ -32,9 +32,12 @@ import jakarta.persistence.Query;
  */
 public final class SqlQuery {
 
-    private final Query query;
+    // Jakarta Persistence 4 splits a query into a Statement (executed for its effect) and a TypedQuery (read for its result), deprecating both
+    // Query#executeUpdate and Query#getSingleResult for removal. A native statement's text alone does not say which it is, so it is held undecided
+    // and committed to one form only at execution - both conversions return the same query, so the parameters bound beforehand carry over.
+    private final StatementOrTypedQuery query;
 
-    private SqlQuery(final Query query) {
+    private SqlQuery(final StatementOrTypedQuery query) {
         this.query = query;
     }
 
@@ -70,7 +73,7 @@ public final class SqlQuery {
      * one {@code (owner, ...)} row it has already decided on, or is an upsert whose count says nothing a caller could act on.
      */
     public void executeUpdate() {
-        query.executeUpdate();
+        query.asStatement().execute();
     }
 
     /**
@@ -79,6 +82,6 @@ public final class SqlQuery {
      * @return the single result
      */
     public Object singleResult() {
-        return query.getSingleResult();
+        return query.ofType(Object.class).getSingleResult();
     }
 }

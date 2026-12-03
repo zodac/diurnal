@@ -141,12 +141,13 @@ else
     fi
   fi
 fi
-if docker ps --format '{{.Names}}' | grep -qx 'diurnal-db-dev'; then
+running="$(docker ps --format '{{.Names}}')" || running=""
+if grep -qx 'diurnal-db-dev' <<< "${running}"; then
   echo "✗ diurnal-db-dev is still running"; ok=1
 else
   echo "✓ diurnal-db-dev is stopped"
 fi
-if docker ps --format '{{.Names}}' | grep -q '^diurnal-smoke-'; then
+if grep -q '^diurnal-smoke-' <<< "${running}"; then
   echo "✗ a diurnal-smoke container is still running"; ok=1
 else
   echo "✓ deployment-smoke stack is stopped"

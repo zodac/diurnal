@@ -32,6 +32,9 @@
 # cache mount. Read the risk note beside the build arg in the Dockerfile before switching it on: the key
 # excludes src/main/java, so a Java change that alters the rendering restores stale thumbnails.
 set -euo pipefail
+# inherit_errexit: a command substitution keeps `set -e`, so a function called in one, as in
+# `x="$(f)"`, stops at its first failing command instead of carrying on (ShellCheck SC2311).
+shopt -s inherit_errexit
 
 APP_DIR=/gen/app
 GEN_DIR=/gen

@@ -6,7 +6,7 @@
     <parent>
         <groupId>net.zodac</groupId>
         <artifactId>parent-pom</artifactId>
-        <version>1.2.3</version>
+        <version>1.2.5</version>
     </parent>
 
     <artifactId>diurnal</artifactId>
@@ -27,7 +27,7 @@
 
         <!-- Inherited from parent-pom, but defined here for version update testing -->
         <java-release>27</java-release>
-        <maven-release>3.10.0</maven-release>
+        <maven-release>3.10.2</maven-release>
 
         <!-- This project's linter overrides -->
         <config-overrides-directory>${project.basedir}/code-quality-config-overrides</config-overrides-directory>

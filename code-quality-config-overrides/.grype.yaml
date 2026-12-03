@@ -62,3 +62,27 @@ ignore:
       name: libc6
       type: deb
     reason: "TEMPORARY: High, FIXED IN libc6 2.41-12+deb13u4; awaiting a distroless base rebuild. Remove when it lands"
+
+  # ── TEMPORARY - REMOVE ONCE BUSYBOX SHIPS A FIX ──────────────────────────────────────────────────────────────────────
+  # Three High CVEs in busybox 1.38.0 (the static `shell` stage: the ENTRYPOINT's sh and the HEALTHCHECK's wget). None has
+  # a fixed release yet - 1.38.0 is the newest busybox - and 1.37.0 does not carry them. All three are a DoS from a CRAFTED
+  # script or awk program, and the runtime image only ever runs busybox on the fixed ENTRYPOINT/HEALTHCHECK commands it
+  # ships with, so no attacker input reaches ash or awk.
+  #
+  # DELETE ALL THREE once a busybox release fixes them (update_dependency_versions.sh will bump to it), then confirm:
+  #     .github/scripts/lint_and_tests.sh docker:grype
+  - vulnerability: CVE-2026-38753
+    package:
+      name: busybox
+      type: binary
+    reason: "TEMPORARY: High, awk_sub() use-after-free (DoS via a crafted awk program); no fixed release; awk never run on input"
+  - vulnerability: CVE-2026-38754
+    package:
+      name: busybox
+      type: binary
+    reason: "TEMPORARY: High, ash ifsbreakup() heap overflow (DoS via a crafted script); no fixed release; only fixed scripts run"
+  - vulnerability: CVE-2026-38755
+    package:
+      name: busybox
+      type: binary
+    reason: "TEMPORARY: High, ash evalcommand() heap overflow (DoS via a crafted script); no fixed release; only fixed scripts run"

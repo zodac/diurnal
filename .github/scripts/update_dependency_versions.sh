@@ -62,6 +62,9 @@
 # `set -e` is kept on purpose: it still aborts on unexpected failures inside the apply sections.
 # shellcheck disable=SC2310
 set -euo pipefail
+# inherit_errexit: a command substitution keeps `set -e`, so a function called in one, as in
+# `x="$(f)"`, stops at its first failing command instead of carrying on (ShellCheck SC2311).
+shopt -s inherit_errexit
 
 DOCKERFILE="./Dockerfile"
 SANDBOX_DOCKERFILE="./ai-sandbox-configuration/Dockerfile"
@@ -133,6 +136,27 @@ hub_tag_exists() {
 PRERELEASE_MARKERS='alpha|beta|rc|cr|snapshot|milestone|preview|pre|ea|nightly|canary|dev|unstable|m[0-9]+'
 
 # Returns 0 if the given version string is a pre-release, 1 if it is a final release.
+# True when version $1 sorts strictly before version $2 (sort -V order, e.g. 2026.2 < 2026.10).
+version_lt() {
+    local lowest
+    [[ "${1}" == "${2}" ]] && return 1
+    lowest=$(printf '%s\n' "${1}" "${2}" | sort -V | head -1)
+    [[ "${lowest}" == "${1}" ]]
+}
+
+# Prints the IntelliJ build's version suffix ("RC", "EAP", ...) of a Qodana image, or nothing for a
+# release build. Read from the IDE's own /opt/idea/product-info.json, which is the only place that
+# says so - neither the Docker Hub tag nor the image labels do. Pulls the image (it is needed by the
+# gate anyway if it wins). Fails when docker is missing or the file cannot be read, so a caller skips
+# the candidate rather than trusting it.
+qodana_version_suffix() {
+    local image="${1}" product_info
+    command -v docker >/dev/null 2>&1 || return 1
+    docker pull -q "${image}" >/dev/null || return 1
+    product_info=$(docker run --rm --entrypoint cat "${image}" /opt/idea/product-info.json) || return 1
+    jq -er 'if has("version") then (.versionSuffix // "") else error("no version") end' <<< "${product_info}"
+}
+
 is_prerelease() {
     local version="${1,,}"
     [[ "${version}" =~ (^|[^a-z0-9])(${PRERELEASE_MARKERS})[0-9]*([^a-z0-9]|$) ]]
@@ -310,6 +334,9 @@ update_maven() {
     # ai-sandbox-configuration/Dockerfile: maven version in the maven source stage image tag
     sed -i "s|FROM maven:[^-]*-eclipse-temurin|FROM maven:${latest_version}-eclipse-temurin|" "${SANDBOX_DOCKERFILE}"
 
+    # lint_and_tests.sh: the Maven half of MVN_MAVEN_IMAGE (update_java owns its java-major suffix)
+    sed -i -E "s|^(MVN_MAVEN_IMAGE=\"maven:)[^-]*-eclipse-temurin|\\1${latest_version}-eclipse-temurin|" "${LINT_SCRIPT}"
+
     # All workflow files
     for workflow in "${WORKFLOWS_DIR}"/*.yml; do
         # Quote style varies per workflow (monthly_version_update.yml uses "3.9.16", the rest
@@ -323,7 +350,8 @@ update_maven() {
 # ── 3. Node ───────────────────────────────────────────────────────────────────
 # Updates the WHOLE node "like" group to one version, atomically (all together, or — if the pre-condition
 # below fails — none): the Dockerfile node stages (css/icons -alpine + the screenshots stage's -trixie
-# source, Debian/glibc so Playwright's Chromium runs) AND the
+# source, Debian/glibc so Playwright's Chromium runs), lint_and_tests.sh's MVN_NODE_IMAGE (the -trixie
+# base of the JVM gate's toolchain image) AND the
 # workflows' setup-node `node-version` (the CI toolchain node, kept identical to the image node). The
 # post-run verify_version_sync guard hard-fails if any of these ever drift apart.
 # The sandbox's Node is not in this group: it is part of the shared ai-sandbox base image, whose pins
@@ -372,6 +400,11 @@ update_node() {
 
     # Dockerfile: the screenshots stage's node source uses the trixie (Debian/glibc) tag
     sed -i "s|FROM node:[0-9.]*-trixie|FROM node:${trixie_tag}|g" "${DOCKERFILE}"
+
+    # lint_and_tests.sh: the JVM gate's toolchain image is BASED on the trixie node (its Debian release fixes
+    # the glibc the copied JDK/Maven/Docker binaries run against), so it moves with the rest of the group.
+    # ESLINT_NODE_IMAGE (-alpine) is bumped later by update_lint_script, via LINT_NODE_ALPINE.
+    sed -i "s|^MVN_NODE_IMAGE=\"node:[0-9.]*-trixie\"|MVN_NODE_IMAGE=\"node:${trixie_tag}\"|" "${LINT_SCRIPT}"
 
     # All workflow files: the setup-node toolchain version (full), kept identical to the image node so
     # the whole node group moves in lockstep.
@@ -576,6 +609,23 @@ update_lint_script() {
         ok "hadolint image → hadolint/hadolint:${hadolint_tag}-alpine"
     fi
 
+    # ── docker CLI (best-effort) ──────────────────────────────────────────────
+    # MVN_DOCKER_CLI_IMAGE supplies only the `docker` binary the JVM gate's image uses to start the IT
+    # database. docker/cli publishes no GitHub Releases, so read Docker Hub's tag list and take the highest
+    # bare X.Y.Z-cli tag (the anchored regex drops rc/dind/windows variants; sort -V picks the newest).
+    local docker_cli_tag
+    docker_cli_tag=$(curl -s --connect-timeout 10 --max-time 30 \
+        "https://hub.docker.com/v2/repositories/library/docker/tags?page_size=100&name=-cli" \
+        | jq -r '.results[].name // empty' \
+        | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-cli$' \
+        | sort -V | tail -1 || true)
+    if [[ -z "${docker_cli_tag}" ]]; then
+        warn "Could not fetch a stable docker CLI version, skipping"
+    else
+        sed -i "s|^MVN_DOCKER_CLI_IMAGE=\"docker:[^\"]*\"|MVN_DOCKER_CLI_IMAGE=\"docker:${docker_cli_tag}\"|" "${LINT_SCRIPT}"
+        ok "docker CLI image → docker:${docker_cli_tag}"
+    fi
+
     # ── markdownlint-cli2 (best-effort) ───────────────────────────────────────
     # markdownlint-cli2 publishes NO GitHub Releases (only git tags), so releases/latest 404s.
     # Use the tags API and pick the highest vX.Y.Z via sort -V (the API's order is not guaranteed).
@@ -623,9 +673,9 @@ update_lint_script() {
 
     # ── qodana (best-effort) ──────────────────────────────────────────────────
     # No GitHub release to key off: the image tracks IntelliJ release trains, tagged YYYY.N on Docker
-    # Hub with a matching YYYY.N-eap pre-release. So read the tag list and take the highest tag that is
-    # bare YYYY.N - the anchored regex drops every -eap, and sort -V picks the newest (the API's order
-    # is not guaranteed). Unlike the other pins this one lives in TWO files: the gate's own
+    # Hub with a matching YYYY.N-eap pre-release. So read the tag list and consider only the bare YYYY.N
+    # tags - the anchored regex drops every -eap - newest first (sort -V; the API's order is not
+    # guaranteed). Unlike the other pins this one lives in TWO files: the gate's own
     # QODANA_DOCKER_IMAGE, and `linter:` in QODANA_CONFIG, which is what the JetBrains CLI reads when the
     # scan is run by hand (with `--config`, since that file is no longer at the repo root where the CLI
     # would find it unaided). Both are rewritten here so they cannot drift apart.
@@ -635,32 +685,61 @@ update_lint_script() {
     # tag to move to (the CLI's own "2026.2.1" is a product version, not something Docker Hub serves), so
     # the pin is tag@sha256:... - readable and immutable at once. The digest is taken from the same tag
     # listing, so it always describes the tag directly above it.
-    local qodana_tag qodana_digest qodana_image
-    qodana_tag=$(curl -s --connect-timeout 10 --max-time 30 \
+    # A bare YYYY.N tag is NOT a promise of a release build either: `2026.3` was first pushed carrying
+    # "2026.3.1 RC" (build 263.8789), which hung the gate's Qodana tier in "Project analysis" for hours.
+    # Nothing on Docker Hub says so - not the tag, not the image labels - only the IDE's own
+    # /opt/idea/product-info.json, whose `versionSuffix` is "RC"/"EAP"/... on a pre-release and absent on
+    # a release. So every candidate digest is pulled and that file read (qodana_version_suffix), and the
+    # newest tag whose build carries no suffix wins. The walk stops at the currently pinned tag, so it
+    # never moves the pin to an older release train, and keeps the current pin if nothing newer qualifies.
+    local qodana_tags qodana_tag qodana_digest qodana_image="" qodana_suffix qodana_current_tag qodana_current_digest
+    qodana_tags=$(curl -s --connect-timeout 10 --max-time 30 \
         "https://hub.docker.com/v2/repositories/jetbrains/qodana-jvm-community/tags?page_size=100" \
-        | jq -r '.results[].name // empty' \
-        | grep -E '^[0-9]{4}\.[0-9]+$' \
-        | sort -V | tail -1)
-    qodana_digest=$(curl -s --connect-timeout 10 --max-time 30 \
-        "https://hub.docker.com/v2/repositories/jetbrains/qodana-jvm-community/tags?page_size=100" \
-        | jq -r --arg tag "${qodana_tag}" '.results[] | select(.name == $tag) | .digest // empty')
-    if [[ -z "${qodana_tag}" ]]; then
-        warn "Could not fetch a stable qodana version, skipping"
-    elif ! hub_tag_exists "jetbrains/qodana-jvm-community" "${qodana_tag}"; then
-        warn "jetbrains/qodana-jvm-community:${qodana_tag} not on Docker Hub, skipping"
-    elif [[ -z "${qodana_digest}" ]]; then
-        # Deliberately skipped rather than falling back to the bare tag: a silent downgrade to a mutable
-        # reference is the exact drift this pin exists to stop.
-        warn "Could not resolve a digest for jetbrains/qodana-jvm-community:${qodana_tag}, skipping"
+        | jq -r '.results[] | select(.name | test("^[0-9]{4}\\.[0-9]+$")) | "\(.name) \(.digest // "")"' \
+        | sort -V -r || true)
+    qodana_current_tag=$(grep -oP '^QODANA_DOCKER_IMAGE="jetbrains/qodana-jvm-community:\K[^@"]+' "${LINT_SCRIPT}" || true)
+    qodana_current_digest=$(grep -oP '^QODANA_DOCKER_IMAGE="[^"]*@\K[^"]+' "${LINT_SCRIPT}" || true)
+    if [[ -z "${qodana_tags}" ]]; then
+        warn "Could not fetch the qodana tag list, skipping"
     else
-        qodana_image="jetbrains/qodana-jvm-community:${qodana_tag}@${qodana_digest}"
-        sed -i "s|QODANA_DOCKER_IMAGE=\"jetbrains/qodana-jvm-community:[^\"]*\"|QODANA_DOCKER_IMAGE=\"${qodana_image}\"|" "${LINT_SCRIPT}"
-        if [[ -f "${QODANA_CONFIG}" ]]; then
-            sed -i "s|^linter: jetbrains/qodana-jvm-community:.*|linter: ${qodana_image}|" "${QODANA_CONFIG}"
+        while read -r qodana_tag qodana_digest; do
+            # Never step back past the release train already pinned.
+            if [[ -n "${qodana_current_tag}" ]] && version_lt "${qodana_tag}" "${qodana_current_tag}"; then
+                break
+            fi
+            if [[ -z "${qodana_digest}" ]]; then
+                # Deliberately skipped rather than falling back to the bare tag: a silent downgrade to a
+                # mutable reference is the exact drift this pin exists to stop.
+                warn "Could not resolve a digest for jetbrains/qodana-jvm-community:${qodana_tag}, skipping it"
+                continue
+            fi
+            if [[ "${qodana_digest}" == "${qodana_current_digest}" ]]; then
+                break
+            fi
+            if ! qodana_suffix=$(qodana_version_suffix "jetbrains/qodana-jvm-community@${qodana_digest}"); then
+                warn "Could not read the build of jetbrains/qodana-jvm-community:${qodana_tag}, skipping it"
+                continue
+            fi
+            if [[ -n "${qodana_suffix}" ]]; then
+                warn "jetbrains/qodana-jvm-community:${qodana_tag} is a pre-release (${qodana_suffix}) build - skipping it"
+                docker rmi "jetbrains/qodana-jvm-community@${qodana_digest}" >/dev/null 2>&1 || true
+                continue
+            fi
+            qodana_image="jetbrains/qodana-jvm-community:${qodana_tag}@${qodana_digest}"
+            break
+        done <<< "${qodana_tags}"
+
+        if [[ -z "${qodana_image}" ]]; then
+            ok "qodana image unchanged (no newer release build than ${qodana_current_tag:-the current pin})"
         else
-            warn "No ${QODANA_CONFIG}, only the ${LINT_SCRIPT} pin was bumped"
+            sed -i "s|QODANA_DOCKER_IMAGE=\"jetbrains/qodana-jvm-community:[^\"]*\"|QODANA_DOCKER_IMAGE=\"${qodana_image}\"|" "${LINT_SCRIPT}"
+            if [[ -f "${QODANA_CONFIG}" ]]; then
+                sed -i "s|^linter: jetbrains/qodana-jvm-community:.*|linter: ${qodana_image}|" "${QODANA_CONFIG}"
+            else
+                warn "No ${QODANA_CONFIG}, only the ${LINT_SCRIPT} pin was bumped"
+            fi
+            ok "qodana image → ${qodana_image}"
         fi
-        ok "qodana image → ${qodana_image}"
     fi
 
     # ── the eslint toolchain baked into ESLINT_BUILD_IMAGE (best-effort) ──────
@@ -1406,11 +1485,11 @@ verify_version_sync() {
         warn "No Java version pins found to verify"
     fi
 
-    # ── Node: image tags (the Dockerfile) + the workflow setup-node version ──
+    # ── Node: image tags (the Dockerfile + the gate's own images) + the workflow setup-node version ──
     local node_versions node_count
     node_versions=$(
         {
-            grep -hoE 'node:[0-9]+\.[0-9]+\.[0-9]+' "${DOCKERFILE}" | sed 's|node:||'
+            grep -hoE 'node:[0-9]+\.[0-9]+\.[0-9]+' "${DOCKERFILE}" "${LINT_SCRIPT}" | sed 's|node:||'
             grep -rhoE "node-version: '[0-9]+\.[0-9]+\.[0-9]+'" "${WORKFLOWS_DIR}"/*.yml \
                 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+'
         } 2>/dev/null | sort -u

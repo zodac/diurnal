@@ -19,13 +19,16 @@ else
 fi
 
 categories_tmp=$(mktemp)
+tmp_commits=$(mktemp)
 
 # One line per commit: "<short-hash> <subject>". Using %s (the subject) rather than %B means a
 # multi-line commit body can never bleed into the changelog entry. `read` peels off the short hash
 # (the first whitespace-delimited field) and keeps the rest as the subject. The `|| [ -n ... ]` guard
 # processes the final line too: `git log --pretty=format:` writes no trailing newline, so `read`
-# returns non-zero on the last (oldest) commit even though it populated the variables.
-git log "${log_range}" --pretty=format:"%h %s" | while read -r commit_hash subject || [ -n "${commit_hash}" ]; do
+# returns non-zero on the last (oldest) commit even though it populated the variables. The log is
+# written to a file first rather than piped into the loop, so a failing `git log` fails the script.
+git log "${log_range}" --pretty=format:"%h %s" >"${tmp_commits}"
+while read -r commit_hash subject || [ -n "${commit_hash}" ]; do
     [ -z "${commit_hash}" ] && continue
 
     case "${subject}" in
@@ -58,11 +61,12 @@ git log "${log_range}" --pretty=format:"%h %s" | while read -r commit_hash subje
     [ -z "${category}" ] && category="${UNCATEGORISED}"
 
     printf '%s%s%s%s%s\n' "${category}" "${US}" "${commit_hash}" "${US}" "${message}" >>"${categories_tmp}"
-done
+done <"${tmp_commits}"
 
 # Build the changelog: one section per category, categories in alphabetical order.
 tmp_output=$(mktemp)
-categories_sorted=$(awk -F"${US}" '{ print $1 }' "${categories_tmp}" | sort -u)
+awk -F"${US}" '{ print $1 }' "${categories_tmp}" >"${categories_tmp}.names"
+categories_sorted=$(sort -u "${categories_tmp}.names")
 
 if [ -z "${categories_sorted}" ]; then
     printf -- '- No notable changes\n' >"${tmp_output}"
@@ -95,4 +99,4 @@ fi
 cat "${tmp_output}"
 
 # Cleanup
-rm -f "${categories_tmp}" "${tmp_output}"
+rm -f "${tmp_commits}" "${categories_tmp}" "${categories_tmp}.names" "${tmp_output}"

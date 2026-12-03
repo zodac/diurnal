@@ -212,7 +212,7 @@ QODANA_CONFIG_FILE="${OVERRIDES_DIR}/qodana.yaml"
 SONAR_CONFIG_FILE="${OVERRIDES_DIR}/sonar.properties"
 
 ESLINT_BUILD_IMAGE="local/diurnal-eslint:latest"
-ESLINT_NODE_IMAGE="node:26.13.0-alpine"
+ESLINT_NODE_IMAGE="node:26.14.0-alpine"
 
 # Exact pins for the linting toolchain baked into ESLINT_BUILD_IMAGE. Pinned, rather than the floating
 # majors this used to install, because the versions resolve when the IMAGE is built: a developer's image
@@ -220,10 +220,10 @@ ESLINT_NODE_IMAGE="node:26.13.0-alpine"
 # different rule sets - and a new minor release could turn the gate red with no change to this repo. The
 # two @typescript-eslint packages share one pin because they are released in lockstep. All are bumped by
 # .github/scripts/update_dependency_versions.sh, like every other pin in this file.
-ESLINT_VERSION="10.14.0"
+ESLINT_VERSION="10.16.0"
 ESLINT_JS_VERSION="10.0.1"
-TYPESCRIPT_ESLINT_VERSION="8.72.1"
-ESLINT_GLOBALS_VERSION="17.14.0"
+TYPESCRIPT_ESLINT_VERSION="8.74.0"
+ESLINT_GLOBALS_VERSION="17.15.0"
 TYPESCRIPT_VERSION="7.0.2"
 # The JVM gate's own toolchain image, built locally like ESLINT_BUILD_IMAGE. The `java` step used to run
 # `mvn` against whatever JDK happened to be on the host's PATH, which meant the same commit could be gated
@@ -244,14 +244,14 @@ MVN_BUILD_IMAGE="local/diurnal-mvn:latest"
 # compose teardown ("Resource is still in use") and leaves the next run to fail on a name clash. Observed,
 # not theoretical. Same reasoning as tests/run-smoke.sh's pre-flight sweep of its own stack.
 MVN_CONTAINER_NAME="diurnal-gate-mvn"
-MVN_JDK_IMAGE="eclipse-temurin:27_35-jdk"
-MVN_MAVEN_IMAGE="maven:3.10.0-eclipse-temurin-27"
-MVN_NODE_IMAGE="node:26.8.1-trixie"
-MVN_DOCKER_CLI_IMAGE="docker:28.5.1-cli"
-GRYPE_DOCKER_IMAGE="anchore/grype:v0.121.2"
+MVN_JDK_IMAGE="eclipse-temurin:27.0.1.1_4-jdk"
+MVN_MAVEN_IMAGE="maven:3.10.2-eclipse-temurin-27"
+MVN_NODE_IMAGE="node:26.14.0-trixie"
+MVN_DOCKER_CLI_IMAGE="docker:29.10.1-cli"
+GRYPE_DOCKER_IMAGE="anchore/grype:v0.122.1"
 HADOLINT_DOCKER_IMAGE="hadolint/hadolint:v2.15.1-alpine"
-MARKDOWNLINT_DOCKER_IMAGE="davidanson/markdownlint-cli2:v0.24.0"
-SHELLCHECK_DOCKER_IMAGE="koalaman/shellcheck:v0.11.0"
+MARKDOWNLINT_DOCKER_IMAGE="davidanson/markdownlint-cli2:v0.24.2"
+SHELLCHECK_DOCKER_IMAGE="koalaman/shellcheck:v0.12.0"
 # The IntelliJ inspection engine, packaged for CI. Tags are IntelliJ release trains (YYYY.N); the
 # `-eap` ones are pre-releases and are never pinned. KEEP IN SYNC with `linter:` in QODANA_CONFIG_FILE —
 # update_dependency_versions.sh bumps both together, so neither is edited by hand.
@@ -2280,11 +2280,14 @@ run_shellcheck_lint() {
     # (/app/.shellcheckrc). shellcheck walks up from /app/repo/<file> and finds it. Crucially, the
     # overlay's mount point (/app/.shellcheckrc) then lives in a container-internal dir, NOT inside a
     # host bind mount, so Docker no longer creates a stray empty .shellcheckrc in the host repo root.
+    # --severity=style (report everything) is a flag because ShellCheck reads no severity from a
+    # .shellcheckrc - 0.12 rejects the line (SC1107), which is why the shared config no longer carries it.
     docker run --rm \
         -v "${PWD}":/app/repo \
         -v "${PWD}/code-quality-config/shellscript/.shellcheckrc":/app/.shellcheckrc:ro \
         -w /app/repo \
         "${SHELLCHECK_DOCKER_IMAGE}" \
+        --severity=style \
         "${files[@]}" 2>&1
 }
 
@@ -2576,7 +2579,7 @@ any_untracked() {
     local untracked_file
     while IFS= read -r untracked_file; do
         [[ -z "${untracked_file}" ]] && continue
-        if printf '%s\n' "$@" | grep -qxF -- "${untracked_file}"; then
+        if grep -qxF -- "${untracked_file}" < <(printf '%s\n' "$@"); then
             return 0
         fi
     done < <(git ls-files --others --exclude-standard || true)
@@ -2719,7 +2722,7 @@ detect_changed_steps() {
     # parent bump must re-scan the image. Reuse the java filter (scoped to pom.xml only, since src/
     # changes don't alter the dependency set): ignore comment-only edits and a project <version> bump
     # (which rebuilds the image but changes no dependency). Runs regardless of run_java's outcome.
-    if printf '%s\n' "${java_changed_files[@]}" | grep -qxF 'pom.xml'; then
+    if grep -qxF 'pom.xml' < <(printf '%s\n' "${java_changed_files[@]}"); then
         local pom_diff
         pom_diff=$(
             {

@@ -87,6 +87,7 @@ class TextFieldsSchemaIT extends IntegrationTestBase {
             .createNativeQuery("SELECT COUNT(*) FROM information_schema.columns WHERE table_name = ?1 AND column_name = ?2")
             .setParameter(1, "notes")
             .setParameter(2, column)
+            .ofType(Object.class)
             .getSingleResult();
         return ((Number) count).intValue() > 0;
     }
@@ -96,6 +97,7 @@ class TextFieldsSchemaIT extends IntegrationTestBase {
             .createNativeQuery("SELECT character_maximum_length FROM information_schema.columns WHERE table_name = ?1 AND column_name = ?2")
             .setParameter(1, table)
             .setParameter(2, column)
+            .ofType(Object.class)
             .getSingleResult();
         return ((Number) width).intValue();
     }
