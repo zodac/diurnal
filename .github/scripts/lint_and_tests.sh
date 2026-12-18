@@ -212,7 +212,7 @@ QODANA_CONFIG_FILE="${OVERRIDES_DIR}/qodana.yaml"
 SONAR_CONFIG_FILE="${OVERRIDES_DIR}/sonar.properties"
 
 ESLINT_BUILD_IMAGE="local/diurnal-eslint:latest"
-ESLINT_NODE_IMAGE="node:26.14.0-alpine"
+ESLINT_NODE_IMAGE="node:26.15.1-alpine"
 
 # Exact pins for the linting toolchain baked into ESLINT_BUILD_IMAGE. Pinned, rather than the floating
 # majors this used to install, because the versions resolve when the IMAGE is built: a developer's image
@@ -220,11 +220,11 @@ ESLINT_NODE_IMAGE="node:26.14.0-alpine"
 # different rule sets - and a new minor release could turn the gate red with no change to this repo. The
 # two @typescript-eslint packages share one pin because they are released in lockstep. All are bumped by
 # .github/scripts/update_dependency_versions.sh, like every other pin in this file.
-ESLINT_VERSION="10.16.0"
+ESLINT_VERSION="10.17.0"
 ESLINT_JS_VERSION="10.0.1"
-TYPESCRIPT_ESLINT_VERSION="8.74.0"
+TYPESCRIPT_ESLINT_VERSION="8.76.0"
 ESLINT_GLOBALS_VERSION="17.15.0"
-TYPESCRIPT_VERSION="7.0.2"
+TYPESCRIPT_VERSION="7.1.2"
 # The JVM gate's own toolchain image, built locally like ESLINT_BUILD_IMAGE. The `java` step used to run
 # `mvn` against whatever JDK happened to be on the host's PATH, which meant the same commit could be gated
 # by two different JVMs - and a JDK vendor/build difference between machines is exactly where PITest (which
@@ -245,17 +245,17 @@ MVN_BUILD_IMAGE="local/diurnal-mvn:latest"
 # not theoretical. Same reasoning as tests/run-smoke.sh's pre-flight sweep of its own stack.
 MVN_CONTAINER_NAME="diurnal-gate-mvn"
 MVN_JDK_IMAGE="eclipse-temurin:27.0.1.1_4-jdk"
-MVN_MAVEN_IMAGE="maven:3.10.2-eclipse-temurin-27"
-MVN_NODE_IMAGE="node:26.14.0-trixie"
-MVN_DOCKER_CLI_IMAGE="docker:29.10.1-cli"
-GRYPE_DOCKER_IMAGE="anchore/grype:v0.122.1"
-HADOLINT_DOCKER_IMAGE="hadolint/hadolint:v2.15.1-alpine"
+MVN_MAVEN_IMAGE="maven:3.10.3-eclipse-temurin-27"
+MVN_NODE_IMAGE="node:26.15.1-trixie"
+MVN_DOCKER_CLI_IMAGE="docker:29.10.2-cli"
+GRYPE_DOCKER_IMAGE="anchore/grype:v0.124.0"
+HADOLINT_DOCKER_IMAGE="hadolint/hadolint:v2.16.1-alpine"
 MARKDOWNLINT_DOCKER_IMAGE="davidanson/markdownlint-cli2:v0.24.2"
 SHELLCHECK_DOCKER_IMAGE="koalaman/shellcheck:v0.12.0"
 # The IntelliJ inspection engine, packaged for CI. Tags are IntelliJ release trains (YYYY.N); the
 # `-eap` ones are pre-releases and are never pinned. KEEP IN SYNC with `linter:` in QODANA_CONFIG_FILE —
 # update_dependency_versions.sh bumps both together, so neither is edited by hand.
-QODANA_DOCKER_IMAGE="jetbrains/qodana-jvm-community:2026.2@sha256:464cb2f73a7f4e4b06cb805ff90695cd98c710a765686a689761fab983f554b8"
+QODANA_DOCKER_IMAGE="jetbrains/qodana-jvm-community:2026.2@sha256:567527b3617b719e6aff9900878b453ba09997fed0bf2b13e7800d51ed6d1faa"
 
 # The runtime image the docker step's grype tier builds and scans (the same final stage the published
 # image uses).

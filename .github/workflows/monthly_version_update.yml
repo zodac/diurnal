@@ -21,7 +21,7 @@ jobs:
       # This token carries `workflows: write`, which the default GITHUB_TOKEN lacks
       - name: Generate GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.GH_INTEGRATION_APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -60,12 +60,12 @@ jobs:
           checkout-fetch-depth: 0
           java-distribution: "temurin"
           java-version: "27"
-          maven-version: "3.10.2"
+          maven-version: "3.10.3"
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.1'
 
       - name: Update all dependency versions
         env:

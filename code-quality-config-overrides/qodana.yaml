@@ -10,7 +10,7 @@
 version: "1.0"
 
 # Using a hash since the 'year.month' tag is re-published and mutable
-linter: jetbrains/qodana-jvm-community:2026.2@sha256:464cb2f73a7f4e4b06cb805ff90695cd98c710a765686a689761fab983f554b8
+linter: jetbrains/qodana-jvm-community:2026.2@sha256:567527b3617b719e6aff9900878b453ba09997fed0bf2b13e7800d51ed6d1faa
 
 imports:
   - "../code-quality-config/java/qodana/profiles/java.yaml"

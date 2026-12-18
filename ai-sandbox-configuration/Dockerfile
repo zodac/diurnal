@@ -21,7 +21,7 @@ ARG BASE_IMAGE
 #   JDK   - self-contained under /opt/java/openjdk, portable onto glibc Debian.
 #   Maven - pure Java + shell under /usr/share/maven; the image's own JDK is unused.
 FROM eclipse-temurin:27.0.1.1_4-jdk AS jdk
-FROM maven:3.10.2-eclipse-temurin-27 AS maven
+FROM maven:3.10.3-eclipse-temurin-27 AS maven
 
 # ── Playwright Chromium's OS shared libs: the package LIST (libnspr4, libnss3, …) ─
 # Playwright's own `install-deps` resolves the correct set (the names drift across Debian releases), run
@@ -35,7 +35,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN --mount=type=cache,id=playwright-apt-cache,target=/var/cache/apt,sharing=locked --mount=type=cache,id=playwright-npm,target=/root/.npm,sharing=locked \
     apt-get update \
     && apt-mark showmanual | sort > /tmp/before \
-    && npx --yes playwright@1.65.2 install-deps chromium \
+    && npx --yes playwright@1.66.1 install-deps chromium \
     && apt-mark showmanual | sort | comm -13 /tmp/before - > /playwright-packages.txt \
     && test -s /playwright-packages.txt
 
@@ -74,7 +74,7 @@ ENV JAVA_HOME=/opt/java/openjdk \
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -yqq --no-install-recommends \
         fontconfig="2.15.0-2.3" \
-        imagemagick="8:7.1.1.43+dfsg1-1+deb13u14" \
+        imagemagick="8:7.1.1.43+dfsg1-1+deb13u15" \
         librsvg2-bin="2.60.0+dfsg-1+deb13u1" \
         optipng="0.7.8+ds-1+b1" \
         python3-fonttools="4.57.0-1+deb13u1"
