@@ -101,6 +101,7 @@ RUN apt-get update && apt-get install -yqq --no-install-recommends \
 #   jdk.unsupported                    – sun.misc.Unsafe (Netty, Hibernate, et al.)
 #   jdk.zipfs                          – zip filesystem provider used when opening nested jars
 #   jdk.localedata                     – CLDR data for every non-English offered Language (see below)
+#   jdk.jfr                            – ArC's shutdown (Quarkus 4) emits an unguarded JFR event (see below)
 #
 # jdk.localedata is NOT optional despite the name suggesting "extra" data: without it, java.base falls
 # back to the JDK's built-in root/English-only locale data for EVERYTHING CLDR-backed - ZoneId/DayOfWeek/
@@ -135,6 +136,14 @@ RUN apt-get update && apt-get install -yqq --no-install-recommends \
 # If a future dependency does need java.beans it will fail at RUNTIME, not build time — the smoke tier
 # (tests/smoke/, the only tier running this image) is the guard, as it was for the java.rmi incident.
 #
+# jdk.jfr is required since Quarkus 4: ArC times every step of its container shutdown with
+# io.quarkus.arc.impl.ArcShutdownActionEvent, which extends jdk.jfr.Event and is instantiated
+# unconditionally (unlike Netty's and quarkus-core's JFR events, which check for JFR first). Without the
+# module, every container stop logs "Stop handler for service 'io.quarkus.arc.ArcContainer' threw an
+# exception: NoClassDefFoundError: jdk/jfr/Event" and ArC abandons its teardown - no application-context
+# destruction, no @PreDestroy, no bean disposal. It only fires at SHUTDOWN, so the smoke tier (which
+# checks a running app) cannot see it.
+#
 # --add-options bakes default JVM options into the JRE so every `java` launch includes them without
 # cluttering the ENTRYPOINT. --enable-native-access=ALL-UNNAMED opts the app in to JNI/native-library
 # loading, silencing the JDK's "restricted method ... System::loadLibrary" startup warning and keeping
@@ -146,7 +155,7 @@ RUN jlink --compress=zip-9 \
         --no-man-pages \
         --strip-debug \
         --add-options="--enable-native-access=ALL-UNNAMED" \
-        --add-modules java.base,java.logging,java.xml,java.sql,java.rmi,java.naming,java.management,java.net.http,jdk.naming.dns,java.security.jgss,java.security.sasl,jdk.crypto.cryptoki,jdk.crypto.ec,java.instrument,jdk.unsupported,jdk.management,jdk.zipfs,jdk.localedata \
+        --add-modules java.base,java.logging,java.xml,java.sql,java.rmi,java.naming,java.management,java.net.http,jdk.naming.dns,java.security.jgss,java.security.sasl,jdk.crypto.cryptoki,jdk.crypto.ec,java.instrument,jdk.unsupported,jdk.management,jdk.zipfs,jdk.localedata,jdk.jfr \
         --include-locales=en,es,ar,ja \
         --output /opt/jdk \
     && strip -p --strip-unneeded /opt/jdk/lib/server/libjvm.so
