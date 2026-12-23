@@ -39,6 +39,7 @@ class HttpHeaderTest {
         expected.put(HttpHeader.REFERER, "Referer");
         expected.put(HttpHeader.HX_RETARGET, "HX-Retarget");
         expected.put(HttpHeader.HX_RESWAP, "HX-Reswap");
+        expected.put(HttpHeader.REFRESH, "Refresh");
         expected.put(HttpHeader.X_CONTENT_TYPE_OPTIONS, "X-Content-Type-Options");
         expected.put(HttpHeader.X_FRAME_OPTIONS, "X-Frame-Options");
         expected.put(HttpHeader.CONTENT_SECURITY_POLICY, "Content-Security-Policy");

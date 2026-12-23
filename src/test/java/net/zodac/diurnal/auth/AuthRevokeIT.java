@@ -20,8 +20,8 @@ package net.zodac.diurnal.auth;
 import static io.restassured.RestAssured.given;
 import static net.zodac.diurnal.http.HttpStatusCodes.NO_CONTENT;
 import static net.zodac.diurnal.http.HttpStatusCodes.OK;
-import static net.zodac.diurnal.http.HttpStatusCodes.SEE_OTHER;
 import static net.zodac.diurnal.http.HttpStatusCodes.UNAUTHORIZED;
+import static org.hamcrest.Matchers.endsWith;
 
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -98,11 +98,12 @@ class AuthRevokeIT extends IntegrationTestBase {
         final String apiToken = token(user);
 
         // The UI-driven flow: the Settings page posts the session cookie to the internal endpoint,
-        // which responds with a redirect to /login after clearing every session row.
+        // which responds by navigating to /login after clearing every session row.
         given().redirects().follow(false)
                 .cookie("diurnal_session", webSessionToken)
                 .post("/internal/settings/sessions/revoke-all")
-                .then().statusCode(SEE_OTHER);
+                .then().statusCode(OK)
+                .header("Refresh", endsWith("/login"));
 
         given().header("Authorization", "Bearer " + apiToken)
                 .get("/api/v1/users/me")

@@ -38,6 +38,7 @@ import net.zodac.diurnal.auth.session.SessionCookies;
 import net.zodac.diurnal.auth.session.SessionStore;
 import net.zodac.diurnal.http.AppPaths;
 import net.zodac.diurnal.http.ClientAddress;
+import net.zodac.diurnal.http.FormRedirects;
 import net.zodac.diurnal.http.RollbackOnErrorStatus;
 import net.zodac.diurnal.time.AppClock;
 import net.zodac.diurnal.user.CurrentUser;
@@ -191,6 +192,6 @@ public class OidcWebResource {
             .maxAge(LINK_INTENT_COOKIE_MAX_AGE_SECONDS)
             .httpOnly(true)
             .build();
-        return Response.seeOther(URI.create(appPaths.getOidcLogin())).cookie(intent).build();
+        return FormRedirects.navigateTo(URI.create(appPaths.getOidcLogin())).cookie(intent).build();
     }
 }

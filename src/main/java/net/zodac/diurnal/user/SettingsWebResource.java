@@ -50,6 +50,7 @@ import net.zodac.diurnal.auth.session.SessionCookies;
 import net.zodac.diurnal.auth.session.SessionStore;
 import net.zodac.diurnal.http.AppPaths;
 import net.zodac.diurnal.http.ClientAddress;
+import net.zodac.diurnal.http.FormRedirects;
 import net.zodac.diurnal.http.HttpHeader;
 import net.zodac.diurnal.http.HttpStatus;
 import net.zodac.diurnal.http.QuarkusHttpLimitsConfig;
@@ -361,7 +362,7 @@ public class SettingsWebResource {
 
     /**
      * Revokes every one of the current user's sessions — including the one making this request ("log out from everywhere") — then clears the session
-     * cookies and redirects to {@code /login}, forcing a fresh login on every device.
+     * cookies and sends the browser to {@code /login}, forcing a fresh login on every device.
      */
     @POST
     @Path("internal/settings/sessions/revoke-all")
@@ -372,7 +373,8 @@ public class SettingsWebResource {
         LOGGER.info("All sessions revoked for user: {} (log out from everywhere)", user.email);
         final NewCookie clearForm = sessionCookies.cleared();
         final NewCookie clearOidc = SessionCookies.clearedOidc();
-        return Response.seeOther(appPaths.loginUri()).cookie(clearForm, clearOidc).build();
+        // /login may itself forward to the identity provider (OIDC_AUTO_REDIRECT), so this cannot be a plain redirect.
+        return FormRedirects.navigateTo(appPaths.loginUri()).cookie(clearForm, clearOidc).build();
     }
 
     private TemplateInstance settingsView(final User user, @Nullable final String msg) {

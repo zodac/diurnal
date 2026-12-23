@@ -31,8 +31,10 @@ import java.util.Map;
  */
 public final class OidcAutoRedirectProfile implements QuarkusTestProfile {
 
+    static final String LOGOUT_URL = "http://127.0.0.1:8080/realms/diurnal/protocol/openid-connect/logout";
+
     /**
-     * Turns OIDC on (with a placeholder issuer and manual endpoints, discovery off) and enables the auto-redirect behaviour.
+     * Turns OIDC on (with a placeholder issuer and manual endpoints, discovery off), enables the auto-redirect behaviour, and sets an IdP logout URL.
      *
      * @return the config overrides applied for this profile
      */
@@ -46,6 +48,7 @@ public final class OidcAutoRedirectProfile implements QuarkusTestProfile {
                 "quarkus.oidc.token-path", "/protocol/openid-connect/token",
                 "quarkus.oidc.jwks-path", "/protocol/openid-connect/certs",
                 "quarkus.oidc.user-info-path", "/protocol/openid-connect/userinfo",
-                "oidc.auto.redirect", "true");
+                "oidc.auto.redirect", "true",
+                "oidc.logout.url", LOGOUT_URL);
     }
 }

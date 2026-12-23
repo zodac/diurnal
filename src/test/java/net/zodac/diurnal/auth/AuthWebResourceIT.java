@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 
@@ -308,21 +309,21 @@ class AuthWebResourceIT extends IntegrationTestBase {
         given().redirects().follow(false)
                 .post("/logout")
                 .then()
-                .statusCode(anyOf(equalTo(MOVED_PERMANENTLY), equalTo(FOUND), equalTo(SEE_OTHER)))
-                .header("Location", containsString("/login"))
+                .statusCode(OK)
+                .header("Refresh", endsWith("/login"))
                 .cookie("diurnal_session", anyOf(emptyOrNullString(), equalTo("")));
     }
 
     @Test
     void logout_withOidcSession_clearsSessionCookieAndRedirects() {
-        // With a q_session cookie, logout redirects to OIDC_LOGOUT_URL (if configured) or /login.
-        // The redirect target is environment-specific, so we assert only that the redirect happens
-        // and the OIDC session cookie is cleared.
+        // With a q_session cookie, logout goes to OIDC_LOGOUT_URL or, as here where it is blank, /login.
+        // The configured case is covered by OidcAutoRedirectIT.
         given().redirects().follow(false)
                 .cookie("q_session", "fake-oidc-session-token")
                 .post("/logout")
                 .then()
-                .statusCode(anyOf(equalTo(MOVED_PERMANENTLY), equalTo(FOUND), equalTo(SEE_OTHER)))
+                .statusCode(OK)
+                .header("Refresh", endsWith("/login"))
                 .cookie("q_session", anyOf(emptyOrNullString(), equalTo("")));
     }
 

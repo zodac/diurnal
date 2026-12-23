@@ -78,4 +78,15 @@ class OidcAutoRedirectIT extends IntegrationTestBase {
                 .statusCode(OK)
                 .body(containsString("Account created"));
     }
+
+    @Test
+    void logout_withOidcSession_navigatesToIdpLogoutWithoutRedirectingTheFormPost() {
+        // A 3xx here is blocked by the CSP's form-action 'self', since the logout URL is on another origin.
+        given().redirects().follow(false)
+                .cookie("q_session", "fake-oidc-session-token")
+                .post("/logout")
+                .then()
+                .statusCode(OK)
+                .header("Refresh", equalTo("0;url=" + OidcAutoRedirectProfile.LOGOUT_URL));
+    }
 }

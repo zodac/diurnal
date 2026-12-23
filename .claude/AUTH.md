@@ -256,6 +256,11 @@ The CSP is decided by the pure `CspPolicy.forPath(path)` (100% PIT, `CspPolicyTe
   attributes (can't be a static class or hash since the colour varies per action); it can't execute script. An audit
   found no `data:` URI, cross-origin font, or cross-origin fetch/HTMX target anywhere in the app, so `img-src`/
   `font-src`/`connect-src`/`default-src` all stay at `'self'` with no relaxation.
+  **`form-action` also governs every redirect that follows a form `POST`** (Chromium enforces this), so a native form
+  whose next page may be the identity provider must answer with `http/FormRedirects.navigateTo(...)` (a `200` plus a
+  `Refresh` header), never a `303`: the browser blocks the redirect after the `POST` has already taken effect. That
+  covers logout, "Log out everywhere" (`/login` may auto-redirect to the provider) and Settings → Connect. Do not widen
+  `form-action` instead - a provider may forward to further hosts the app cannot know.
 - **The admin-gated OpenAPI docs paths** (`/api` Swagger UI shell, `/q/openapi*`, matched via the shared
   `OpenApiDocsPaths` regexes) get a separate, relaxed policy (`script-src 'self' 'unsafe-inline' 'unsafe-eval';
   style-src 'self' 'unsafe-inline'; img-src 'self' data:`) because Quarkus's bundled Swagger UI bootstraps itself with

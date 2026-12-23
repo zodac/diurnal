@@ -54,6 +54,7 @@ import net.zodac.diurnal.auth.session.SessionCookies;
 import net.zodac.diurnal.auth.session.SessionStore;
 import net.zodac.diurnal.http.AppPaths;
 import net.zodac.diurnal.http.ClientAddress;
+import net.zodac.diurnal.http.FormRedirects;
 import net.zodac.diurnal.http.HttpHeader;
 import net.zodac.diurnal.text.TextFailureBanner;
 import net.zodac.diurnal.time.AppClock;
@@ -445,7 +446,7 @@ public class AuthWebResource {
     // ── Logout ────────────────────────────────────────────────────────────
 
     /**
-     * Revokes the current server-side session, clears the session cookies, and redirects to the IdP logout (OIDC users) or {@code /login}.
+     * Revokes the current server-side session, clears the session cookies, and sends the browser to the IdP logout (OIDC users) or {@code /login}.
      */
     @POST
     @Path("logout")
@@ -473,6 +474,6 @@ public class AuthWebResource {
             user -> LOGGER.debug("Logout: revoking session for name={} email={} role={}, redirecting to {}",
             user.displayName, user.email, user.role, target),
             () -> LOGGER.debug("Logout: revoking session and redirecting to {}", target));
-        return Response.seeOther(target).cookie(clearForm, clearOidc).build();
+        return FormRedirects.navigateTo(target).cookie(clearForm, clearOidc).build();
     }
 }

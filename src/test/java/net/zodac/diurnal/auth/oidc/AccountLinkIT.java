@@ -20,7 +20,6 @@ package net.zodac.diurnal.auth.oidc;
 import static io.restassured.RestAssured.given;
 import static net.zodac.diurnal.DummyValues.DUMMY_OIDC_ISSUER;
 import static net.zodac.diurnal.http.HttpStatusCodes.OK;
-import static net.zodac.diurnal.http.HttpStatusCodes.SEE_OTHER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -97,8 +96,8 @@ class AccountLinkIT extends IntegrationTestBase {
     void webConnect_localAccount_setsIntentCookieAndEntersCodeFlow() {
         given().redirects().follow(false)
                 .post("/internal/settings/oidc/connect")
-                .then().statusCode(SEE_OTHER)
-                .header("Location", endsWith("/oidc-login"))
+                .then().statusCode(OK)
+                .header("Refresh", endsWith("/oidc-login"))
                 .cookie(OidcUserProvisioner.LINK_COOKIE, "1");
     }
 

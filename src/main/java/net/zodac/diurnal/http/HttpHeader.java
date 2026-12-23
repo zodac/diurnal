@@ -69,6 +69,11 @@ public enum HttpHeader {
     HX_RESWAP("HX-Reswap"),
 
     /**
+     * Response: navigates the browser to another URL once the page has loaded (see {@link FormRedirects}).
+     */
+    REFRESH("Refresh"),
+
+    /**
      * Response: forbids MIME sniffing.
      */
     X_CONTENT_TYPE_OPTIONS("X-Content-Type-Options"),
