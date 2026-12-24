@@ -22,7 +22,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.5"
+          cpus: "2.0"
           memory: "2G"
           pids: "256"
     memswap_limit: "2G"

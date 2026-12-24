@@ -460,6 +460,9 @@ memswap_limit: "2G"
 The JVM sizes its heap at 65% of whatever that limit is; the remaining 35% is metaspace, the code cache, thread stacks and the collector's own
 structures. If no limit is set at all, the entrypoint caps the heap at `1330m` (the same heap a `2G` limit produces) and says so in the log.
 
+That is a maximum, not what the application normally uses. The heap starts small, grows when it is needed, and is handed back after a minute or two
+without activity, so expect the usage reported by `docker stats` to rise during a burst (a large import or export especially) and fall again afterwards.
+
 The same figure also sizes the off-heap buffers a request body is read into - an eighth of it, never below `256M`. **That is the setting to raise for
 large [note attachments](#notes)**: a body larger than that bound cannot be buffered, and both halves of the budget move together rather than needing
 a JVM flag each. `MAX_MEMORY_SIZE` states the budget directly, for a deployment that would rather not express it as a container limit, or that runs

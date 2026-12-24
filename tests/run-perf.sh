@@ -67,8 +67,8 @@ BOOT_BUDGET_S="${PERF_BOOT_BUDGET_S:-20}"
 # across two machines agreed within 3% (528, 535, 545).
 #
 # The heap dominates because -Xms is only the INITIAL size: G1 expands toward -Xmx during the Quarkus /
-# Flyway / Hibernate startup burst and does not hand it back. This ceiling is therefore a CONSEQUENCE of
-# the -Xmx1330m tests/docker-compose.perf.yml pins to match production, and moves with it - the previous
+# Flyway / Hibernate startup burst, and an idle clean-up (start.sh) hands it back only later. This ceiling
+# is therefore a CONSEQUENCE of the -Xmx1330m tests/docker-compose.perf.yml pins to match production, and moves with it - the previous
 # 512 was arithmetically unreachable, since the heap alone commits more than that.
 #
 # 700 leaves ~28% over the observed high-water mark for host variance (GC and JIT thread counts scale

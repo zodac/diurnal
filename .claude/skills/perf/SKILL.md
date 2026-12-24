@@ -27,6 +27,7 @@ it, and do not start from scratch.
 |-----------------------------------------------------|--------------------------------------------------------------------------|------------------------------------|
 | Class data sharing / AppCDS for faster boot         | **Built, measured, REMOVED** — 0.05s of user-visible gain                | [startup](references/startup.md)   |
 | Moving startup work off the boot thread             | **Done** — the admin update check, ~0.3s of readiness                    | [startup](references/startup.md)   |
+| Reducing the JVM's memory footprint                 | **Done** — small initial heap + idle G1 clean-up, 1201 -> 443 MB idle    | [memory](references/memory.md)     |
 | Converting `Pages.slice` to `LIMIT`/`OFFSET`        | **Rejected** — measurably SLOWER at these sizes (two round trips)        | [caching](references/caching.md)   |
 | Caching the Stats page's computed figures           | **Done** — `subject_stats_cache`, O(subjects) not O(history)             | [caching](references/caching.md)   |
 | An in-JVM cache in front of the stats cache         | **Rejected** — saves 0.15 ms, breaks in the deployment that motivates it | [caching](references/caching.md)   |

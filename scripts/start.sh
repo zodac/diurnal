@@ -40,19 +40,22 @@ HEAP_PERCENT='65'
 # budget is configured unless MAX_MEMORY_SIZE states one. An unlimited deployment therefore tops out at
 # the same heap the documented limited one does.
 #
-# Unlike the limited branch this is a RANGE, and the asymmetry is deliberate: with a cgroup limit the
-# budget is known and guaranteed, so committing all of it up front costs nothing, whereas here the
-# maximum is a GUESS about a host whose memory is unknown. -Xms commits address space, so a fixed
-# 1330m can fail to start outright on a small host, or one running strict overcommit
-# (vm.overcommit_memory=2), where growing into the same heap would have succeeded. The minimum still
-# sits above the measured ~354 MB live set, so a healthy deployment reaches steady state without
-# resizing; only an unusually constrained host ever notices the difference.
-#
-# Note this is NOT about resident memory: measured on the real image, fixed-vs-ranged changes RSS after
-# readiness by ~13 MiB (442 vs 429), because AlwaysPreTouch is off and committed pages are not resident
-# until touched. The reason to prefer a range here is startup robustness, nothing else.
-FALLBACK_HEAP_MIN='512m'
 FALLBACK_HEAP_MAX='1330m'
+
+# The initial (and minimum) heap, on every branch: the heap starts small and grows towards its maximum only
+# as it is needed. Starting it AT the maximum is what made an idle deployment hold ~1.2 GB: G1 fills the heap
+# it has committed before collecting, and never returned it, although only ~75 MB was live after a collection.
+# Measured under the same load on a 2g limit, RSS peaked at 811 MB rather than 1201 MB, with the same latency
+# and boot time.
+HEAP_MIN='64m'
+# How G1 gives a burst's memory back. It only resizes the heap at the end of a collection cycle, and an idle
+# application never triggers one, so a cycle is requested once this long (in milliseconds) passes without any
+# collection. G1 only checks once per interval, so it can take up to twice that. The free ratios then bound
+# how much spare heap it keeps: at the JVM's defaults (40/70) the same cycle returned almost nothing, whereas
+# with these the RSS above fell from 811 MB to 443 MB.
+IDLE_GC_INTERVAL_MS='60000'
+MIN_HEAP_FREE_PERCENT='30'
+MAX_HEAP_FREE_PERCENT='50'
 
 # The budget assumed when nothing states one, matching the memory limit the compose files set, so an
 # unlimited deployment derives every figure below exactly as the documented limited one does.
@@ -154,12 +157,10 @@ fi
 # 256 MB heap, which against Argon2id's allocation bursts would be pathological. Pinning it makes the
 # collector independent of how small that memory limit is.
 #
-# On the limited branch the initial heap matches the maximum, so it starts at its final size and RSS is
-# stable from the outset. What that does NOT do is prevent the runaway a JFR recording caught (an 8 MB
-# initial heap reaching 2.8 GB committed in ~13 minutes): that was driven by an unbounded MAXIMUM, which
-# let G1 grow eden to 1.7 GB, and bounding the maximum is what fixes it on either branch.
-# AlwaysPreTouch is deliberately NOT set - it would turn the commit into startup latency, against the
-# image HEALTHCHECK's 30s start-period, and it is why -Xms costs address space rather than RSS.
+# Bounding the MAXIMUM heap is what prevents the runaway a JFR recording caught (an 8 MB initial heap reaching
+# 2.8 GB committed in ~13 minutes, because an unbounded maximum let G1 grow eden to 1.7 GB). A small initial
+# heap is safe alongside that bound. AlwaysPreTouch is deliberately NOT set: it would turn every heap expansion
+# into latency and make the whole committed heap resident.
 #
 # MaxDirectMemorySize bounds the OFF-heap NIO/Netty buffers, which otherwise default to the maximum heap
 # size - a second budget as large as the heap itself, outside it. Left at that default the JVM's ceilings
@@ -188,7 +189,7 @@ fi
 # an unquoted variable would otherwise pass java an empty string when a limit IS set.
 # A heap size given in JDK_JAVA_OPTIONS WINS over this script's own sizing. The java launcher PREPENDS
 # that variable to the command line, so a flag set below would silently override the operator's - which
-# is exactly what happened to the perf tier: its -Xms256m was replaced by the fallback's 512m, with
+# is exactly what happened to the perf tier: its -Xms256m was once replaced by the 512m set here, with
 # nothing said, and the container ran with double the initial heap the compose file asked for.
 #
 # Detected PER FLAG rather than wholesale, so supplying only an initial size still leaves the MAXIMUM
@@ -204,6 +205,18 @@ case "${JDK_JAVA_OPTIONS:-}" in
     *-Xmx*|*MaxRAMPercentage*|*-XX:MaxRAM=*) heap_max_set='yes' ;;
     *) heap_max_set='no' ;;
 esac
+idle_gc_set='no'
+case "${JDK_JAVA_OPTIONS:-}" in
+    *G1PeriodicGCInterval*) idle_gc_set='yes' ;;
+    *) idle_gc_set='no' ;;
+esac
+# One flag for the pair: a minimum above the other's maximum is refused by the JVM, so supplying either one
+# hands both over.
+free_ratio_set='no'
+case "${JDK_JAVA_OPTIONS:-}" in
+    *HeapFreeRatio*) free_ratio_set='yes' ;;
+    *) free_ratio_set='no' ;;
+esac
 direct_memory_set='no'
 case "${JDK_JAVA_OPTIONS:-}" in
     *MaxDirectMemorySize*) direct_memory_set='yes' ;;
@@ -211,21 +224,24 @@ case "${JDK_JAVA_OPTIONS:-}" in
 esac
 
 set -- -XX:+UseG1GC
+if [ "${heap_min_set}" = 'no' ]; then
+    set -- "$@" "-Xms${HEAP_MIN}"
+fi
+if [ "${idle_gc_set}" = 'no' ]; then
+    set -- "$@" "-XX:G1PeriodicGCInterval=${IDLE_GC_INTERVAL_MS}"
+fi
+if [ "${free_ratio_set}" = 'no' ]; then
+    set -- "$@" "-XX:MinHeapFreeRatio=${MIN_HEAP_FREE_PERCENT}" "-XX:MaxHeapFreeRatio=${MAX_HEAP_FREE_PERCENT}"
+fi
 if [ "${budget_from_env}" = 'yes' ]; then
     # An absolute size rather than a percentage, because a percentage resolves against the container's
     # limit (or, unlimited, the host's memory) - which is the very figure MAX_MEMORY_SIZE is replacing.
     heap_mb="$(( budget_bytes * HEAP_PERCENT / 100 / BYTES_PER_MEGABYTE ))"
-    if [ "${heap_min_set}" = 'no' ]; then
-        set -- "$@" "-Xms${heap_mb}m"
-    fi
     if [ "${heap_max_set}" = 'no' ]; then
         set -- "$@" "-Xmx${heap_mb}m"
     fi
     echo "INFO  [diurnal] MAX_MEMORY_SIZE=${MAX_MEMORY_SIZE} - sizing the JVM from it rather than from the container memory limit"
 elif [ "${unlimited}" = 'yes' ]; then
-    if [ "${heap_min_set}" = 'no' ]; then
-        set -- "$@" "-Xms${FALLBACK_HEAP_MIN}"
-    fi
     if [ "${heap_max_set}" = 'no' ]; then
         set -- "$@" "-Xmx${FALLBACK_HEAP_MAX}"
         # Said out loud because an under-provisioned heap is otherwise invisible until the app is slow.
@@ -233,9 +249,6 @@ elif [ "${unlimited}" = 'yes' ]; then
             "Set one (deploy.resources.limits.memory in docker-compose.yml) to size the heap from it; see Performance Tuning in README.md"
     fi
 else
-    if [ "${heap_min_set}" = 'no' ]; then
-        set -- "$@" "-XX:InitialRAMPercentage=${HEAP_PERCENT}"
-    fi
     if [ "${heap_max_set}" = 'no' ]; then
         set -- "$@" "-XX:MaxRAMPercentage=${HEAP_PERCENT}"
     fi
