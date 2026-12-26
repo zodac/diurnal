@@ -1,6 +1,6 @@
 # Database: Schema, Migrations, Queries & the Vendor Seam
 
-> **This file is ~22 KB. Read only the section you need** - `grep -n '^#' .claude/DATABASE.md` for its
+> **This file is ~23 KB. Read only the section you need** - `grep -n '^#' .claude/DATABASE.md` for its
 > line range, then read that range rather than the whole file.
 >
 > - **Schema at a glance**
@@ -34,13 +34,14 @@ extend `PanacheEntityBase` directly.
 | `notes`               | `Note`              | `note`         | `content_encrypted bytea`; there is no plaintext column       |
 | `note_attachments`    | `NoteAttachment`    | `note`         | The file and BOTH its names are sealed; the id is assigned    |
 | `user_notes_keys`     | `UserNotesKey`      | `note`         | Per-account data key, wrapped under the configured master key |
+| `api_keys`            | `ApiKey`            | `auth.apikey`  | PK is `user_id`, so one key per account; hash + sealed key    |
 | `sessions`            | `Session`           | `auth.session` | The app's ONLY `@ManyToOne` — see "Known traps"               |
 | `ip_lockouts`         | `IpLockout`         | `auth.lockout` | Pruned to a week; deliberately unindexed on `ip_address`      |
 | `subject_stats_cache` | `SubjectStatsCache` | `stats.cache`  | One row per `(user, subject)`; a sink, depends on nothing     |
 
 The app has essentially **no JPA relations** (`Session.user` is the only one), which is what keeps the query layer
-free of N+1s. Account deletion is carried by `ON DELETE CASCADE` from `users(id)` — seven such clauses across the
-schema, one per table that hangs off an account — not by application code walking the tables. (The seventh
+free of N+1s. Account deletion is carried by `ON DELETE CASCADE` from `users(id)` — eight such clauses across the
+schema, one per table that hangs off an account — not by application code walking the tables. (The one other
 cascade in the schema is `action_logs.action_id` → `actions(id)`, which is what makes an action delete take its
 logs with it.)
 
@@ -52,7 +53,7 @@ migrations can never disagree, and a second vendor adds a **sibling directory** 
 Flyway records a script by its name relative to the location root and matches on version + checksum, **not** on path.
 
 **`V1__initial_schema.sql` is the whole schema in a single pass**, and every script after it is an ordinary
-incremental change (`V2`-`V4` for note attachments, `V5` for the day panel's action-order preference). V1 is a
+incremental change (`V2`-`V4` for note attachments, `V5` for the day panel's action-order preference, `V6`-`V7` for API keys). V1 is a
 COLLAPSE, done once, for the 1.0.0 release: the 44 incremental migrations that had built the schema were replaced by
 the state they produced, and the rationale their headers carried was moved into this one's section comments. That was
 free at exactly that moment and only then — every database those 44 scripts had built belonged to a pre-1.0.0 version whose image was
@@ -141,6 +142,8 @@ from scratch:
 | `sessions`                  | Why only the token's SHA-256 hash is stored, and why the table holds no role state                                                      |
 | `ip_lockouts`               | Why enforcement stays in memory and this table is audit-only; why `ip_address` is unindexed                                             |
 | `subject_stats_cache`       | Why `computed_for_date` is a column, not part of the key; why nothing rendered is stored; why no second index                           |
+| `api_keys` (V6)             | Why a key is not a `sessions` row; why `user_id` is the primary key; why a fast hash is enough                                          |
+| `api_keys` (V7)             | Why the key is also stored sealed, so it can be shown again, and what that gives up                                                     |
 | `users.action_order` (V5)   | Why the day panel's order is a preference; why the day's own count still outranks it; why no index                                      |
 
 The pre-1.0.0 migrations that originally recorded these are gone (see [Migrations](#migrations)); their measurements

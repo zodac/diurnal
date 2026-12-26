@@ -264,6 +264,13 @@
                         </div>
                         {/if}
 
+                        {! API key: one long-lived credential for a script to call /api/v1 with. The row re-renders
+                             itself on every change, so its states and their confirms live in the partial. !}
+                        <div>
+                            <label class="field-label-caps">{msg:apiKeyLabel}</label>
+                            {#include partials/api-key-panel /}
+                        </div>
+
                         {! Log out from everywhere: revokes ALL of this user's sessions (this device
                              included) server-side and returns to /login, forcing a fresh sign-in on every
                              device. Uses the app's in-place confirm idiom (not a native dialog): the trigger

@@ -31,8 +31,11 @@ import net.zodac.diurnal.user.User;
  * The principal name is the user's email (resolved back to the {@code User} via {@code SecurityIdentity.getPrincipal().getName()}); {@code userId}
  * and {@code displayName} are carried as attributes. Roles are derived from the live {@code User.role}, so they always reflect the current database
  * state.
+ *
+ * <p>
+ * Public only because {@code auth.apikey} builds on {@link #withoutAdmin(User)} — it is not part of any supported surface.
  */
-final class UserIdentities {
+public final class UserIdentities {
 
     private UserIdentities() {
 
@@ -42,15 +45,28 @@ final class UserIdentities {
      * Builds a {@link SecurityIdentity} for the given user, granting {@code user} plus {@code admin} when the account is an administrator.
      */
     static SecurityIdentity of(final User user) {
-        final QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
-            .setPrincipal(new QuarkusPrincipal(user.email))
-            .addAttribute("userId", user.id.toString())
-            .addAttribute("displayName", user.displayName)
-            .addRole(Role.USER.storageValue());
-
+        final QuarkusSecurityIdentity.Builder builder = baseIdentity(user);
         if (user.isAdmin()) {
             builder.addRole(Role.ADMIN.storageValue());
         }
         return builder.build();
+    }
+
+    /**
+     * Builds a {@link SecurityIdentity} for the given user that grants {@code user} alone, whatever the account's own role.
+     *
+     * @param user the authenticated user
+     * @return the identity
+     */
+    public static SecurityIdentity withoutAdmin(final User user) {
+        return baseIdentity(user).build();
+    }
+
+    private static QuarkusSecurityIdentity.Builder baseIdentity(final User user) {
+        return QuarkusSecurityIdentity.builder()
+            .setPrincipal(new QuarkusPrincipal(user.email))
+            .addAttribute("userId", user.id.toString())
+            .addAttribute("displayName", user.displayName)
+            .addRole(Role.USER.storageValue());
     }
 }

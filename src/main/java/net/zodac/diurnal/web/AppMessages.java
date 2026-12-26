@@ -1105,6 +1105,87 @@ public interface AppMessages {
     String connect();
 
     /**
+     * API key label.
+     *
+     * @return the default (English) text
+     */
+    @Message("API key")
+    String apiKeyLabel();
+
+    /**
+     * What an API key is for, shown while the account has none.
+     *
+     * @return the default (English) text
+     */
+    @Message("Lets a script use the API as you. It does not expire.")
+    String apiKeyHelp();
+
+    /**
+     * The button that makes the first API key.
+     *
+     * @return the default (English) text
+     */
+    @Message("Create")
+    String apiKeyCreate();
+
+    /**
+     * When the current API key was made.
+     *
+     * @param date the formatted creation date
+     * @return the default (English) text
+     */
+    @Message("Created on {date}")
+    String apiKeyCreatedOn(String date);
+
+    /**
+     * The accessible name of the button that reveals the API key.
+     *
+     * @return the default (English) text
+     */
+    @Message("Show API key")
+    String apiKeyShow();
+
+    /**
+     * The button that copies the API key to the clipboard.
+     *
+     * @return the default (English) text
+     */
+    @Message("Copy")
+    String apiKeyCopy();
+
+    /**
+     * The confirmation that the API key was copied.
+     *
+     * @return the default (English) text
+     */
+    @Message("Copied")
+    String apiKeyCopied();
+
+    /**
+     * The button that replaces the API key with a new one.
+     *
+     * @return the default (English) text
+     */
+    @Message("Regenerate")
+    String apiKeyRegenerate();
+
+    /**
+     * The regenerate-API-key confirmation prompt.
+     *
+     * @return the default (English) text
+     */
+    @Message("Regenerate your API key? The current one will stop working.")
+    String apiKeyRegenerateConfirm();
+
+    /**
+     * The delete-API-key confirmation prompt.
+     *
+     * @return the default (English) text
+     */
+    @Message("Delete your API key? Scripts using it will stop working.")
+    String apiKeyDeleteConfirm();
+
+    /**
      * Sessions label.
      *
      * @return the default (English) text

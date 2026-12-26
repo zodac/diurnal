@@ -38,6 +38,7 @@ import jakarta.ws.rs.core.Response;
 import java.util.List;
 import net.zodac.diurnal.auth.PasswordChangeResult;
 import net.zodac.diurnal.auth.PasswordChangeService;
+import net.zodac.diurnal.auth.apikey.SessionRequired;
 import net.zodac.diurnal.http.ClientAddress;
 import net.zodac.diurnal.http.EntityTags;
 import net.zodac.diurnal.http.RollbackOnErrorStatus;
@@ -180,6 +181,7 @@ public class UserResource {
     @PUT
     @Path("/me/password")
     @Consumes(MediaType.APPLICATION_JSON)
+    @SessionRequired
     @Operation(
         summary = "Change the current user's password",
         description = "Changes the password after verifying the current one, then revokes every OTHER session for the account (web and API alike); "
@@ -191,7 +193,8 @@ public class UserResource {
         description = "The current password is incorrect, or the new password is missing, too long, or the same as the existing one.",
         content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = ApiErrorResponse.class)))
     @UnauthenticatedApiResponse
-    @APIResponse(responseCode = "403", description = "The account holds no password to change (OIDC-only sign-in).")
+    @APIResponse(responseCode = "403", description = "The account holds no password to change (OIDC-only sign-in), or the request was "
+        + "authenticated with an API key rather than a session token.")
     public Response changePassword(
         final @Nullable ChangePasswordRequest request,
         @Parameter(hidden = true) @HeaderParam(HttpHeaders.AUTHORIZATION) @Nullable final String authorization,

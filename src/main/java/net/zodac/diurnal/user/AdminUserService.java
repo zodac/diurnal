@@ -24,6 +24,7 @@ import jakarta.inject.Inject;
 import java.util.List;
 import java.util.UUID;
 import net.zodac.diurnal.action.Action;
+import net.zodac.diurnal.auth.apikey.ApiKeyService;
 import net.zodac.diurnal.auth.session.SessionStore;
 import net.zodac.diurnal.log.ActionLog;
 import net.zodac.diurnal.note.Note;
@@ -49,15 +50,18 @@ public class AdminUserService {
 
     private static final Logger LOGGER = LogManager.getLogger(AdminUserService.class);
 
+    private final ApiKeyService apiKeyService;
     private final SessionStore sessionStore;
 
     /**
-     * Injects the session store, used to revoke a deleted account's sessions.
+     * Injects the API key service and the session store, used to revoke a deleted account's credentials.
      *
+     * @param apiKeyService the shared API key service
      * @param sessionStore the shared server-side session store
      */
     @Inject
-    public AdminUserService(final SessionStore sessionStore) {
+    public AdminUserService(final ApiKeyService apiKeyService, final SessionStore sessionStore) {
+        this.apiKeyService = apiKeyService;
         this.sessionStore = sessionStore;
     }
 
@@ -135,11 +139,12 @@ public class AdminUserService {
             return new AdminUserResult.LastAdmin();
         }
 
-        // The sessions.user_id FK is ON DELETE CASCADE, so the rows would go either way - but revoking
+        // The FKs of sessions and api_keys are ON DELETE CASCADE, so the rows would go either way - but revoking
         // explicitly keeps the security-relevant step visible in the code and in the log, rather than leaving
         // "a deleted account can no longer authenticate" as a property of the schema that nothing here states.
         sessionStore.revokeAllForUser(target.id);
         LOGGER.debug("Revoked all sessions of deleted user {}", target.email);
+        apiKeyService.delete(target);
 
         // Hard-delete in FK order: cached stats → note attachments → notes → logs → actions → user. Each step is a single bulk
         // statement (all the account's rows key on its userId), so a big account does not fan out into a per-action

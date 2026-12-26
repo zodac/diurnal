@@ -1276,6 +1276,54 @@ if (oidcConnectArm) {
     })
 }
 
+// ── API key (Settings → Account) ──────────────────────────────────
+// Show/hide and copy the key, and arm/cancel the row's two in-place confirms. Delegated from the card, because the row
+// replaces itself with every response (see partials/api-key-panel.html). The password fields' reveal wiring is not reused:
+// it only runs for an account that has a password, and an OIDC-only one has a key too.
+function revealApiKey(revealed) {
+    const button = document.querySelector('[data-api-key-reveal]')
+    document.getElementById('api-key-value').type = revealed ? 'text' : 'password'
+    button.setAttribute('aria-pressed', String(revealed))
+    button.querySelector('[data-eye-show]').classList.toggle('hidden', revealed)
+    button.querySelector('[data-eye-hide]').classList.toggle('hidden', !revealed)
+}
+
+function copyApiKey(copiedMessage) {
+    const input = document.getElementById('api-key-value')
+    // Shown and selected instead when the browser will not copy: the clipboard only exists over HTTPS (or on localhost),
+    // and a plain-HTTP deployment still needs a way to get the key out.
+    function selectInstead() {
+        revealApiKey(true)
+        input.select()
+    }
+    if (!navigator.clipboard) {
+        selectInstead()
+        return
+    }
+    navigator.clipboard.writeText(input.value)
+        .then(function () { showAccountStatus(copiedMessage, false) })
+        .catch(selectInstead)
+}
+
+document.getElementById('settings-account').addEventListener('click', function (e) {
+    if (e.target.closest('[data-api-key-reveal]')) {
+        revealApiKey(document.getElementById('api-key-value').type === 'password')
+        return
+    }
+
+    const copy = e.target.closest('[data-api-key-copy]')
+    if (copy) {
+        copyApiKey(copy.dataset.apiKeyCopy)
+        return
+    }
+
+    const trigger = e.target.closest('[data-api-key-show]')
+    if (!trigger) {return}
+    document.querySelectorAll('[data-api-key-state]').forEach(function (state) {
+        state.classList.toggle('hidden', state.dataset.apiKeyState !== trigger.dataset.apiKeyShow)
+    })
+})
+
 // ── Data export options (Settings → Data) ─────────────────────────
 // The Export button is a plain link to GET /api/v1/data/export, and the "Export attachments" checkbox beside it
 // decides whether that link carries ?attachments=false. Rewriting the href is the whole mechanism.

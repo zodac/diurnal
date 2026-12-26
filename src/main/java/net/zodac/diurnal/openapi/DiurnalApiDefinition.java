@@ -30,16 +30,18 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
  * "Authorize" dialog offers.
  *
  * <p>
- * One scheme is declared so the docs (and "Try it out") can authenticate:
+ * One scheme, {@code BearerAuth}, is declared so the docs (and "Try it out") can authenticate. It carries either of two credentials:
  * <ul>
- *   <li>{@code BearerAuth} — an opaque session token obtained from {@code POST /api/v1/auth/login}, sent
+ *   <li>an opaque session token obtained from {@code POST /api/v1/auth/login}, sent
  *       as {@code Authorization: Bearer <token>}; revoked by {@code POST /api/v1/auth/logout} (this token) or
- *       {@code POST /api/v1/auth/revoke} (every session for the account).</li>
+ *       {@code POST /api/v1/auth/revoke} (every session for the account);</li>
+ *   <li>an API key, made on the Settings page or by {@code POST /api/v1/users/me/api-key}. It does not expire, opens only its owner's own data (never
+ *       the admin endpoints), and is refused by the operations that manage credentials.</li>
  * </ul>
  *
  * <p>
  * HTTP Basic is deliberately NOT offered: it would run Argon2id on every {@code /api/*} request carrying a Basic header — an unthrottled
- * password-guessing and CPU/memory-exhaustion surface. The API authenticates with the Bearer session token alone (a cheap hashed-index lookup, no
+ * password-guessing and CPU/memory-exhaustion surface. The API authenticates with a Bearer token alone (a cheap hashed-index lookup, no
  * per-request hashing).
  *
  * <p>
@@ -76,7 +78,9 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
     type = SecuritySchemeType.HTTP,
     scheme = "bearer",
     bearerFormat = "Opaque",
-    description = "Opaque session token from POST /api/v1/auth/login, sent as 'Authorization: Bearer <token>'."
+    description = "Sent as 'Authorization: Bearer <token>', where the token is a session token from POST /api/v1/auth/login, or an API key made "
+    + "on the Settings page or by POST /api/v1/users/me/api-key. An API key does not expire, but cannot be used for the admin endpoints or to manage "
+    + "passwords, sessions or the key itself."
 )
 public class DiurnalApiDefinition extends Application {
 }

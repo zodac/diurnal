@@ -38,6 +38,7 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import net.zodac.diurnal.action.Action;
+import net.zodac.diurnal.auth.apikey.ApiKey;
 import net.zodac.diurnal.log.ActionLog;
 import net.zodac.diurnal.note.Note;
 import net.zodac.diurnal.note.NoteAttachment;
@@ -80,6 +81,22 @@ class SurfaceParityIT extends IntegrationTestBase {
     protected void createDbState() {
         primaryId = newUser(PRIMARY, "Parity User").id;
         action    = newAction(primaryId, "Running");
+    }
+
+    @Test
+    void apiKey_eitherSurfaceReplacesAndDeletesTheOneKeyTheOtherMade() {
+        given().post("/api/v1/users/me/api-key")
+                .then().statusCode(CREATED);
+        given().post("/internal/settings/api-key")
+                .then().statusCode(OK);
+        runInTx(() -> assertThat(ApiKey.count("userId", primaryId))
+            .as("making a key on the second surface must replace the first surface's, not add to it")
+            .isEqualTo(1));
+
+        given().delete("/internal/settings/api-key")
+                .then().statusCode(OK);
+        given().delete("/api/v1/users/me/api-key")
+                .then().statusCode(NOT_FOUND);
     }
 
     @Test

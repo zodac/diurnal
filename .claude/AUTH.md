@@ -1,26 +1,27 @@
 # Authentication & Security
 
-> **This file is ~28 KB. Read only the section you need** - `grep -n '^#' .claude/AUTH.md` for its
+> **This file is ~30 KB. Read only the section you need** - `grep -n '^#' .claude/AUTH.md` for its
 > line range, then read that range rather than the whole file.
 >
-> - **Package layout (`auth` and its four subpackages)**
-> - **Authentication** — The two surfaces, one token, The session read path, Revocation, OpenAPI docs gating, Auth throttling and the lockout console,
->   Resolving the current user, OIDC sign-in
+> - **Package layout (`auth` and its five subpackages)**
+> - **Authentication** — The two surfaces, one token, API keys, The session read path, Revocation, OpenAPI docs gating,
+>   Auth throttling and the lockout console, Resolving the current user, OIDC sign-in
 > - **Security headers / CSP**
 
 > Auth architecture, per-IP throttling, OIDC sign-in policies and the security-headers/CSP filter for Diurnal.
 > Extracted from `CLAUDE.md`; read before touching anything under `auth/`, the `web/` login/OIDC flows, session
 > handling, or `SecurityHeadersFilter`/CSP. The OIDC review/decision log lives in [`OIDC.md`](OIDC.md).
 
-## Package layout (`auth` and its four subpackages)
+## Package layout (`auth` and its five subpackages)
 
 `auth` holds the **credentials core only** (`AuthResource`, `AuthenticationService`, `RegistrationService`, `PasswordChangeService`, `Passwords`,
-`RoleAssigner` + their request/result types). Three subpackages carry the rest, and the dependency direction is **one-way and enforced by what
+`RoleAssigner` + their request/result types). Five subpackages carry the rest, and the dependency direction is **one-way and enforced by what
 imports what**:
 
 | Package         | Role                                                                                                      | Depends on                               |
 |-----------------|-----------------------------------------------------------------------------------------------------------|------------------------------------------|
 | `auth.session`  | the session substrate (store, tokens, auth mechanism, identity provider, sweeper, activity)               | **nothing else in `auth`**               |
+| `auth.apikey`   | the per-user API key: entity, service, both surfaces, its own auth mechanism, and `@SessionRequired`      | `auth.session` (and `note`, for sealing) |
 | `auth.lockout`  | per-IP throttling + the admin lockout console                                                             | **nothing else in `auth`**               |
 | `auth.oidc`     | the whole OIDC sign-in/link flow, including its browser routes (`OidcWebResource`)                        | `auth` (`RoleAssigner`) + `auth.session` |
 | `auth.security` | response hardening applied to every request: `SecurityHeadersFilter`, `CspPolicy`, `CsrfProtectionFilter` | nothing else in `auth`                   |
@@ -65,6 +66,27 @@ boundary
 logic is pure in `SessionTokens` (100% PIT). The challenge is path-based (`SessionAuthMechanism.challengeFor`): `/api/*` → `401`, everything else →
 `302 /login`. `SessionSweeper` (`@Scheduled`, `SESSION_CLEANUP_INTERVAL`) prunes absolute-expired rows; idle-expired rows are pruned lazily on
 `resolve`.
+
+### API keys
+
+**One long-lived key per account, for a script to call `/api/v1` with** (`auth.apikey`, the `api_keys` table). It exists because a session cannot do
+that job: it expires, and minting one needs a password login that a `PASSWORD_AUTH_ENABLED=false` deployment does not offer. Made, replaced and
+deleted from Settings → Account (`/internal/settings/api-key`) or `/api/v1/users/me/api-key`, both over `ApiKeyService`.
+
+- **The key is `diurnal_` plus a session-strength token, stored twice**: its SHA-256 hash, which a request is resolved through, and the key sealed
+  under its owner's notes data key (`ApiKeySeal`), so Settings and `GET /api/v1/users/me/api-key` can show it again. A database dump alone yields
+  neither. It is masked on the page, and must never be logged. The prefix is what lets `ApiKeyAuthMechanism` (ranked
+  one above `SessionAuthMechanism`) recognise a key with no lookup and abstain from everything else.
+- **It is recognised on `/api/v1/*` only** (`ApiKeys.fromRequest`). Anywhere else it is a Bearer value matching no session, so it cannot open the web
+  UI, `/internal/*` or the API docs. There is no separate check to forget.
+- **It never carries the `admin` role** (`ApiKeyIdentities`, `UserIdentities.withoutAdmin`), so an administrator's leaked key cannot touch another
+  account.
+- **It cannot manage credentials**: an operation marked `@SessionRequired` (make/delete the key, change the password, `logout`, `revoke`) answers it
+  with a `403`. **A new endpoint that manages a credential must carry that annotation.**
+- **Nothing expires it, and "log out from everywhere" and a password change leave it alone** — both end sessions, and a nightly job stopped by
+  somebody signing out of their phone is a failure nobody is watching for. It ends when it is replaced or deleted, or with the account
+  (`AdminUserService.deleteUser`, and the cascade). Removing a user at the IdP does therefore not stop their key.
+- `ApiKeyService.resolve` is not `@Transactional`, for the reason below.
 
 ### The session read path
 

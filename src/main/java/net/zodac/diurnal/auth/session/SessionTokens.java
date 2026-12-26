@@ -28,8 +28,11 @@ import java.util.Base64;
 /**
  * Pure helpers for opaque session tokens: minting a fresh token, hashing it for storage/lookup, and deciding whether a stored session is still valid.
  * Kept free of any persistence or request state so the branching (the validity boundaries) is deterministically unit-testable.
+ *
+ * <p>
+ * Public only because {@code auth.apikey} mints and hashes its keys the same way — it is not part of any supported surface.
  */
-final class SessionTokens {
+public final class SessionTokens {
 
     // 32 bytes = 256 bits of entropy; ample to make the base64url token unguessable.
     private static final int TOKEN_BYTES = 32;
@@ -43,8 +46,10 @@ final class SessionTokens {
     /**
      * Mints a fresh, high-entropy opaque token as a URL-safe base64 string. This is the only form the client ever sees; the store persists
      * {@link #hash(String)} of it, not the token itself.
+     *
+     * @return the raw token
      */
-    static String generate() {
+    public static String generate() {
         final byte[] bytes = new byte[TOKEN_BYTES];
         RANDOM.nextBytes(bytes);
         return ENCODER.encodeToString(bytes);
@@ -52,8 +57,11 @@ final class SessionTokens {
 
     /**
      * Computes the SHA-256 hash of a raw token, used as the stored/lookup key. Deterministic, so the same token always resolves to the same row.
+     *
+     * @param rawToken the raw token
+     * @return its 32-byte hash
      */
-    static byte[] hash(final String rawToken) {
+    public static byte[] hash(final String rawToken) {
         try {
             final MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));

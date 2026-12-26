@@ -1,0 +1,65 @@
+{!
+  The Settings page's API key row, rendered with the page and re-rendered by ApiKeyInternalResource after every change
+  (hx-swap="outerHTML" on the wrapper).
+  Params:
+    apiKeyCreated - the formatted day the current key was made, or null when there is no key
+    apiKeyValue   - the raw key, or null when there is none (or it cannot be opened - see ApiKeyDetails)
+
+  Exactly one [data-api-key-state] is visible at a time; settings.js shows the one a [data-api-key-show] button names. That
+  is a delegated listener, so it survives the swap.
+!}
+<div id="api-key-panel">
+    {#if apiKeyValue}
+    {! Hidden until asked for, so opening Settings beside somebody does not show it to them. Read-only, and dir="ltr" on the
+         wrapper because the key is a token rather than text, whatever the page's direction: the eye then always sits at the
+         end of it. autocomplete="new-password" is what stops a password manager offering to fill or save it. !}
+    <div class="relative" dir="ltr">
+        <input type="password" id="api-key-value" readonly value="{apiKeyValue}" autocomplete="new-password" spellcheck="false"
+               aria-label="{msg:apiKeyLabel}" class="form-input w-full pe-9 font-mono text-xs">
+        <button type="button" data-api-key-reveal aria-label="{msg:apiKeyShow}" aria-pressed="false"
+                class="settings-eye absolute inset-y-0 end-3">
+            {#include partials/eye-icons /}
+        </button>
+    </div>
+    {/if}
+
+    {#if apiKeyCreated}
+    <div data-api-key-state="view"
+         class="settings-field flex items-center justify-between gap-3 px-2 -mx-2 rounded-lg">
+        <p class="text-sm text-ink-muted js-phrase">{msg:apiKeyCreatedOn(apiKeyCreated)}</p>
+        <div class="dt-actions">
+            {#if apiKeyValue}<button type="button" data-api-key-copy="{msg:apiKeyCopied}" class="dt-btn dt-btn-save">{msg:apiKeyCopy}</button>{/if}
+            <button type="button" data-api-key-show="regenerate" class="dt-btn dt-btn-edit">{msg:apiKeyRegenerate}</button>
+            <button type="button" data-api-key-show="delete" class="dt-btn dt-btn-danger">{msg:deleteLabel}</button>
+        </div>
+    </div>
+
+    <div data-api-key-state="regenerate"
+         class="hidden settings-field settings-field-confirm flex items-center justify-between gap-3 px-2 -mx-2 rounded-lg">
+        <span class="text-sm text-ink-muted">{msg:apiKeyRegenerateConfirm}</span>
+        <div class="dt-actions">
+            <button type="button" class="dt-btn dt-btn-danger"
+                    hx-post="{inject:paths.internalSettingsApiKey}" hx-target="#api-key-panel" hx-swap="outerHTML">{msg:apiKeyRegenerate}</button>
+            <button type="button" data-api-key-show="view" class="dt-btn dt-btn-cancel">{msg:cancel}</button>
+        </div>
+    </div>
+
+    <div data-api-key-state="delete"
+         class="hidden settings-field settings-field-confirm flex items-center justify-between gap-3 px-2 -mx-2 rounded-lg">
+        <span class="text-sm text-ink-muted">{msg:apiKeyDeleteConfirm}</span>
+        <div class="dt-actions">
+            <button type="button" class="dt-btn dt-btn-danger"
+                    hx-delete="{inject:paths.internalSettingsApiKey}" hx-target="#api-key-panel" hx-swap="outerHTML">{msg:deleteLabel}</button>
+            <button type="button" data-api-key-show="view" class="dt-btn dt-btn-cancel">{msg:cancel}</button>
+        </div>
+    </div>
+    {#else}
+    <div class="settings-field flex items-center justify-between gap-3 px-2 -mx-2 rounded-lg">
+        <p class="text-sm text-ink-muted">{msg:apiKeyHelp}</p>
+        <div class="dt-actions">
+            <button type="button" class="dt-btn dt-btn-save"
+                    hx-post="{inject:paths.internalSettingsApiKey}" hx-target="#api-key-panel" hx-swap="outerHTML">{msg:apiKeyCreate}</button>
+        </div>
+    </div>
+    {/if}
+</div>

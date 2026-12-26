@@ -34,6 +34,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import net.zodac.diurnal.auth.apikey.SessionRequired;
 import net.zodac.diurnal.auth.lockout.LockoutMessages;
 import net.zodac.diurnal.auth.session.Session;
 import net.zodac.diurnal.auth.session.SessionStore;
@@ -246,10 +247,12 @@ public class AuthResource {
     // Content-Type must be accepted rather than rejected with a 415 (same as /revoke).
     @Consumes(MediaType.WILDCARD)
     @RolesAllowed(Role.Values.USER_INTERNAL_VALUE)
+    @SessionRequired
     @SecurityRequirement(name = "BearerAuth")
     @Operation(summary = "Log out", description = "Revokes the Bearer session token used to make this request.")
     @APIResponse(responseCode = "204", description = "The session token was revoked (a missing/malformed header is a no-op).")
     @APIResponse(responseCode = "401", description = "No valid session token was supplied.")
+    @APIResponse(responseCode = "403", description = "The request was authenticated with an API key; this operation needs a session token.")
     public Response logout(@HeaderParam(HttpHeaders.AUTHORIZATION) @Nullable final String authorization) {
         if (authorization != null && authorization.startsWith(BEARER_PREFIX)) {
             sessionStore.revoke(authorization.substring(BEARER_PREFIX.length()).strip());
@@ -259,9 +262,11 @@ public class AuthResource {
 
     /**
      * Revokes <strong>every</strong> session for the authenticated account — web logins and API tokens alike, including the token used to make this
-     * request — returning {@code 204}. The API twin of the Settings page's "Log out from everywhere": both call the same
-     * {@link SessionStore#revokeAllForUser(java.util.UUID)}, so the semantics cannot diverge. Intended as the panic switch after a suspected token
-     * leak; the caller must log in again afterwards.
+     * request — returning {@code 204}. The account's API key is not a session, so it survives.
+     *
+     * <p>
+     * The API twin of the Settings page's "Log out from everywhere": both call the same {@link SessionStore#revokeAllForUser(java.util.UUID)}, so the
+     * semantics cannot diverge. Intended as the panic switch after a suspected token leak; the caller must log in again afterwards.
      */
     @POST
     @Path("/revoke")
@@ -269,14 +274,17 @@ public class AuthResource {
     // Content-Type must be accepted rather than rejected with a 415.
     @Consumes(MediaType.WILDCARD)
     @RolesAllowed(Role.Values.USER_INTERNAL_VALUE)
+    @SessionRequired
     @SecurityRequirement(name = "BearerAuth")
     @Operation(
         summary = "Revoke all sessions (log out from everywhere)",
         description = "Revokes EVERY session for the account — web logins and API tokens alike, including the token used to make this request. "
-        + "Equivalent to the Settings page's 'Log out from everywhere'. All clients must re-authenticate afterwards."
+        + "Equivalent to the Settings page's 'Log out from everywhere'. All clients must re-authenticate afterwards. The account's API key is not a "
+        + "session and keeps working; delete it separately."
     )
     @APIResponse(responseCode = "204", description = "Every session for the account was revoked, including this request's token.")
     @APIResponse(responseCode = "401", description = "No valid session token was supplied.")
+    @APIResponse(responseCode = "403", description = "The request was authenticated with an API key; this operation needs a session token.")
     public Response revokeAllSessions() {
         final User user = currentUser.get();
         sessionStore.revokeAllForUser(user.id);

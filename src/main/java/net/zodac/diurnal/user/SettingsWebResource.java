@@ -40,9 +40,13 @@ import jakarta.ws.rs.core.NewCookie;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import net.zodac.diurnal.auth.PasswordChangeResult;
 import net.zodac.diurnal.auth.PasswordChangeService;
 import net.zodac.diurnal.auth.PasswordRejection;
+import net.zodac.diurnal.auth.apikey.ApiKeyDetails;
+import net.zodac.diurnal.auth.apikey.ApiKeyLabels;
+import net.zodac.diurnal.auth.apikey.ApiKeyService;
 import net.zodac.diurnal.auth.oidc.OidcConfig;
 import net.zodac.diurnal.auth.oidc.OidcWebResource;
 import net.zodac.diurnal.auth.oidc.QuarkusOidcConfig;
@@ -82,6 +86,7 @@ public class SettingsWebResource {
 
     private static final String CURRENT_PASSWORD_ERROR_KIND = "current";
 
+    private final ApiKeyService apiKeyService;
     private final AppPaths appPaths;
     private final ClientAddress clientAddress;
     private final AppClock clock;
@@ -104,6 +109,7 @@ public class SettingsWebResource {
      * Injects the settings template, the translated OIDC connect/denial banner partial, the current-user accessor, the shared profile and
      * password-change services, the session store and cookie builder, and the OIDC config views the Identity Provider section reads.
      *
+     * @param apiKeyService the shared API key service, asked for the account's current key
      * @param appPaths the single builder of every application URL, for the sign-out redirect
      * @param clientAddress the resolver for the requesting client's IP
      * @param clock the application clock for date-boundary logic
@@ -124,13 +130,14 @@ public class SettingsWebResource {
      */
     @SuppressWarnings("OverlyCoupledMethod")
     @Inject
-    public SettingsWebResource(final AppPaths appPaths, final ClientAddress clientAddress, final AppClock clock, final CurrentUser currentUser,
-        final QuarkusHttpLimitsConfig httpLimitsConfig, final NoteAttachmentService noteAttachmentService, final OidcConfig oidcConfig,
-        @Location("partials/oidc-messages") final Template oidcMessagesTemplate, final PasswordChangeService passwordChangeService,
-        @Location("partials/password-rejection") final Template passwordRejectionTemplate,
+    public SettingsWebResource(final ApiKeyService apiKeyService, final AppPaths appPaths, final ClientAddress clientAddress, final AppClock clock,
+        final CurrentUser currentUser, final QuarkusHttpLimitsConfig httpLimitsConfig, final NoteAttachmentService noteAttachmentService,
+        final OidcConfig oidcConfig, @Location("partials/oidc-messages") final Template oidcMessagesTemplate,
+        final PasswordChangeService passwordChangeService, @Location("partials/password-rejection") final Template passwordRejectionTemplate,
         @Location("partials/profile-rejection") final Template profileRejectionTemplate, final ProfileService profileService,
         final QuarkusOidcConfig quarkusOidcConfig, final SessionCookies sessionCookies, final SessionStore sessionStore,
         @Location("settings") final Template settingsTemplate, final TextFailureBanner textFailureBanner) {
+        this.apiKeyService = apiKeyService;
         this.appPaths = appPaths;
         this.clientAddress = clientAddress;
         this.clock = clock;
@@ -394,9 +401,14 @@ public class SettingsWebResource {
             .render()
             .strip();
         final boolean settingsMessageIsError = !settingsMessage.isBlank() && !OidcWebResource.MSG_OIDC_CONNECTED.equals(msg);
+        final Optional<ApiKeyDetails> apiKey = apiKeyService.find(user);
         return PageShell.forUser(settingsTemplate, user)
                 .data("settingsMessage", settingsMessage)
                 .data("settingsBannerVariant", settingsMessageIsError ? "error" : "success")
+                .data("apiKeyValue", apiKey.map(ApiKeyDetails::key).orElse(null))
+                .data("apiKeyCreated", apiKey
+                    .map(details -> ApiKeyLabels.createdOn(details.createdAt(), clock.zoneFor(user.timezone), Language.fromValue(user.language)))
+                    .orElse(null))
                 .data("oidcEnabled", quarkusOidcConfig.tenantEnabled())
                 .data("oidcIssuerUrl", quarkusOidcConfig.authServerUrl())
                 // Any account HOLDING a password (in practice the break-glass administrator when password

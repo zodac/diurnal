@@ -97,10 +97,13 @@ public class NoteKeys {
      * <p>
      * A key that exists but does not open is a different fault - a mismatched {@code NOTE_ENCRYPTION_KEY} - and is logged by {@link #open}.
      *
+     * <p>
+     * Public, as is {@link #forUserCreatingIfAbsent}, only because {@code auth.apikey} seals an account's API key under the same data key.
+     *
      * @param userId the owning user
      * @return the data key, or empty when the account has none or it cannot be opened
      */
-    Optional<byte[]> forUser(final UUID userId) {
+    public Optional<byte[]> forUser(final UUID userId) {
         final UserNotesKey stored = UserNotesKey.findForUser(userId);
         if (stored != null) {
             return open(stored);
@@ -123,7 +126,7 @@ public class NoteKeys {
      * @param userId the owning user
      * @return the data key, or empty when an existing key cannot be opened
      */
-    Optional<byte[]> forUserCreatingIfAbsent(final UUID userId) {
+    public Optional<byte[]> forUserCreatingIfAbsent(final UUID userId) {
         final UserNotesKey existing = UserNotesKey.findForUser(userId);
         if (existing != null) {
             return open(existing);

@@ -461,7 +461,8 @@ The JVM sizes its heap at 65% of whatever that limit is; the remaining 35% is me
 structures. If no limit is set at all, the entrypoint caps the heap at `1330m` (the same heap a `2G` limit produces) and says so in the log.
 
 That is a maximum, not what the application normally uses. The heap starts small, grows when it is needed, and is handed back after a minute or two
-without activity, so expect the usage reported by `docker stats` to rise during a burst (a large import or export especially) and fall again afterwards.
+without activity, so expect the usage reported by `docker stats` to rise during a burst (a large import or export especially) and fall again
+afterwards.
 
 The same figure also sizes the off-heap buffers a request body is read into - an eighth of it, never below `256M`. **That is the setting to raise for
 large [note attachments](#notes)**: a body larger than that bound cannot be buffered, and both halves of the budget move together rather than needing
@@ -501,14 +502,14 @@ command:
   - -cwork_mem=8MB
 ```
 
-| Setting                | Default | Description                                                                               |
-|------------------------|---------|-------------------------------------------------------------------------------------------|
-| `effective_cache_size` | `768MB` | What the planner assumes is cached overall. Around 50-75% of RAM; reserves nothing        |
-| `maintenance_work_mem` | `128MB` | Working memory for `VACUUM` and index builds                                              |
-| `max_connections`      | `25`    | Not a user limit - Diurnal's pool maxes out at 10. It is what makes `work_mem` safe       |
-| `random_page_cost`     | `1.1`   | Planner's cost for a random read. `1.1` assumes SSD/NVMe; set to `4` for a spinning disk  |
-| `shared_buffers`       | `256MB` | PostgreSQL's own page cache. Around 25% of the host's RAM                                 |
-| `work_mem`             | `8MB`   | Per-sort working memory. Applies per sort node, so raise it alongside `max_connections`   |
+| Setting                | Default | Description                                                                              |
+|------------------------|---------|------------------------------------------------------------------------------------------|
+| `effective_cache_size` | `768MB` | What the planner assumes is cached overall. Around 50-75% of RAM; reserves nothing       |
+| `maintenance_work_mem` | `128MB` | Working memory for `VACUUM` and index builds                                             |
+| `max_connections`      | `25`    | Not a user limit - Diurnal's pool maxes out at 10. It is what makes `work_mem` safe      |
+| `random_page_cost`     | `1.1`   | Planner's cost for a random read. `1.1` assumes SSD/NVMe; set to `4` for a spinning disk |
+| `shared_buffers`       | `256MB` | PostgreSQL's own page cache. Around 25% of the host's RAM                                |
+| `work_mem`             | `8MB`   | Per-sort working memory. Applies per sort node, so raise it alongside `max_connections`  |
 
 ## Backups
 
@@ -618,15 +619,15 @@ same validation below.
 
 Limits are counted in **characters as a reader counts them**, not bytes: an accented letter, a Chinese character and an emoji each count as one.
 
-| Field           | Limit                                                                    |
-|-----------------|--------------------------------------------------------------------------|
-| Action name     | 1-100 characters                                                         |
-| Attachment name | 1-100 characters, and no square brackets                                 |
-| Display name    | 2-50 characters                                                          |
-| Email           | 3-254 characters, and must contain an `@`                                |
-| Note            | Up to 10,000 characters by default* (leave it blank to remove the note)  |
-| Password        | 1-128 characters                                                         |
-| Statistic name  | Up to 25 characters (leave it blank to restore the built-in name)        |
+| Field           | Limit                                                                   |
+|-----------------|-------------------------------------------------------------------------|
+| Action name     | 1-100 characters                                                        |
+| Attachment name | 1-100 characters, and no square brackets                                |
+| Display name    | 2-50 characters                                                         |
+| Email           | 3-254 characters, and must contain an `@`                               |
+| Note            | Up to 10,000 characters by default* (leave it blank to remove the note) |
+| Password        | 1-128 characters                                                        |
+| Statistic name  | Up to 25 characters (leave it blank to restore the built-in name)       |
 
 ### Accepted Characters
 
@@ -656,7 +657,8 @@ A value is rejected, with a message, if it contains:
 - **Unicode noncharacters** (U+FDD0-U+FDEF and the last two code points of each plane), which are permanently reserved and display as a fallback box.
 - **Text-direction characters** - the bidirectional overrides, isolates and marks. These reverse the text that follows them, so a name could be made
   to display as something other than what it actually is.
-- **More than eight stacked combining marks** on a single character (the "zalgo" effect), which renders as a column of glyphs that overflows the row it
+- **More than eight stacked combining marks** on a single character (the "zalgo" effect), which renders as a column of glyphs that overflows the row
+  it
   is shown in. Ordinary accented text, and scripts that legitimately stack marks, are unaffected.
 
 A value made up **entirely of spaces or invisible whitespace** is rejected as empty, rather than being stored as a name that cannot be seen.
@@ -695,6 +697,26 @@ TOKEN=$(curl -s -X POST https://diurnal.example.com/api/v1/auth/login \
 
 curl -s https://diurnal.example.com/api/v1/actions -H "Authorization: Bearer ${TOKEN}"
 ```
+
+### API Keys
+
+If password or OIDC authentication has been configured, scripts need an API key to use the API. Every user can create one under **Settings → Account →
+API key**, and send it with each request:
+
+```bash
+VERSION=$(curl -s https://diurnal.example.com/api/v1/status | jq -r .version)
+
+curl -sf https://diurnal.example.com/api/v1/data/export \
+  -H "Authorization: Bearer ${DIURNAL_API_KEY}" \
+  -o "diurnal-export_v${VERSION}_$(date +%Y%m%d%H%M%S).zip"
+```
+
+- Settings keeps the key hidden, with buttons to show, copy and regenerate it. It is stored encrypted, protected by `NOTE_ENCRYPTION_KEY`.
+- Each account has one key. Regenerating it stops the previous one working immediately.
+- It does not expire. Logging out everywhere, changing your password, or losing access at your identity provider does **not** remove it; delete it in
+  Settings, or have an administrator delete the account.
+- It opens its owner's own data only, for reading and writing. It cannot sign in to the web UI, use the admin endpoints (even for an administrator),
+  or manage passwords, sessions or the key itself.
 
 ## Versioning
 

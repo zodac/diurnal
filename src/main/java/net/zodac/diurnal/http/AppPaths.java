@@ -430,6 +430,15 @@ public class AppPaths {
     }
 
     /**
+     * The API key endpoint: posting to it makes a new key, deleting it removes the current one.
+     *
+     * @return the internal API-key URL
+     */
+    public String getInternalSettingsApiKey() {
+        return basePath + INTERNAL_SETTINGS + "/api-key";
+    }
+
+    /**
      * The form target that links an existing account to an OIDC identity.
      *
      * @return the internal OIDC-connect URL
