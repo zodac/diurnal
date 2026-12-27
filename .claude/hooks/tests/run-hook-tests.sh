@@ -40,7 +40,12 @@ check() {
     output="$(CLAUDE_PROJECT_DIR="${PROJECT_DIR}" bash "${HOOKS_DIR}/${current_hook}" <<<"${payload}" 2>&1)" || status=$?
 
     case "${status}" in
-        0) verdict="ALLOW" ;;
+        0)
+            verdict="ALLOW"
+            if [[ "${output}" == *'"permissionDecision":"ask"'* ]]; then
+                verdict="ASK"
+            fi
+            ;;
         "${BLOCK}") verdict="BLOCK" ;;
         *) verdict="ERROR(${status})" ;;
     esac
@@ -62,6 +67,18 @@ bash_payload() {
 
 edit_payload() {
     jq -nc --arg path "${1}" '{tool_name: "Edit", tool_input: {file_path: $path}}'
+}
+
+asks_command() {
+    local payload
+    payload="$(bash_payload "${1}")"
+    check ASK "${payload}" "${1}"
+}
+
+asks_edit() {
+    local payload
+    payload="$(edit_payload "${1}")"
+    check ASK "${payload}" "${1}"
 }
 
 blocks_command() {
@@ -124,8 +141,8 @@ current_hook="guard-protected-paths.sh"
 
 blocks_edit "${EXISTING_MIGRATION}"
 blocks_edit "${PROJECT_DIR}/${EXISTING_MIGRATION}"
-blocks_edit "VERSION"
-blocks_edit "RELEASE_NOTES.md"
+asks_edit "VERSION"
+asks_edit "RELEASE_NOTES.md"
 allows_edit "${NEW_MIGRATION}"
 allows_edit "README.md"
 allows_edit "src/main/java/net/zodac/diurnal/action/Action.java"
@@ -150,14 +167,16 @@ allows_command "ls ${MIGRATION_DIR}/ | sort -V | tail -3"
 allows_command "grep -c INDEX ${EXISTING_MIGRATION} > /tmp/out"
 allows_command "rm -rf target && cat ${EXISTING_MIGRATION}"
 
-blocks_command "echo '2.0.0' > VERSION"
-blocks_command "echo '2.0.0' > ./VERSION"
+asks_command "echo '2.0.0' > VERSION"
+asks_command "echo '2.0.0' > ./VERSION"
 # shellcheck disable=SC2016  # the payload is a literal command STRING for the guard to judge, not one to run
-blocks_command 'echo x > "${CLAUDE_PROJECT_DIR}/VERSION"'
-blocks_command "sed -i 's/1.0/2.0/' VERSION"
-blocks_command "cat >> RELEASE_NOTES.md <<'EOF'"
-blocks_command "rm VERSION"
-blocks_command "cp /tmp/notes RELEASE_NOTES.md"
+asks_command 'echo x > "${CLAUDE_PROJECT_DIR}/VERSION"'
+asks_command "sed -i 's/1.0/2.0/' VERSION"
+asks_command "cat >> RELEASE_NOTES.md <<'EOF'"
+asks_command "rm VERSION"
+asks_command "cp /tmp/notes RELEASE_NOTES.md"
+# Approving a release artefact must not wave through a migration edit in the same command.
+blocks_command "sed -i 's/a/b/' VERSION && sed -i 's/a/b/' src/main/resources/db/migration/postgresql/V1__initial_schema.sql"
 
 allows_command "cat VERSION"
 allows_command "grep -n '2.0' RELEASE_NOTES.md"

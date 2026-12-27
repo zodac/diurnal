@@ -2,22 +2,23 @@
 #
 # PreToolUse guard for edits against files this project treats as immutable or hand-authored.
 #
-# Blocks two classes of edit that CLAUDE.md states as absolute prohibitions, both of which fail late and
-# expensively when they slip through:
+# Guards two classes of edit that CLAUDE.md restricts, both of which fail late and expensively when they slip
+# through:
 #
-#   1. An EXISTING Flyway migration. Flyway checksums every applied script and revalidates at every startup,
+#   1. An EXISTING Flyway migration - BLOCKED outright. Flyway checksums every applied script and revalidates at every startup,
 #      so changing one byte breaks the boot of every database that already ran it - including the author's own
 #      dev database, which is the copy that makes the mistake look like an unrelated failure hours later.
 #      Creating a NEW V{n+1} file is allowed and is the sanctioned way to express any change, including a
 #      reversion.
-#   2. RELEASE_NOTES.md / VERSION. Hand-authored release artefacts owned by the maintainer; the pom's version
-#      is CI-owned separately.
+#   2. RELEASE_NOTES.md / VERSION - ASKS the maintainer. Hand-authored release artefacts they own; the pom's
+#      version is CI-owned separately.
 #
 # It guards BOTH ways a file gets written: the Edit/Write/NotebookEdit tools, and a shell command. The shell
 # path is not belt-and-braces - `sed -i`/`cat >` is the first-choice editing route in some permission modes,
 # and `Bash(sed *)` is on the allowlist, so a file-path-only guard leaves the sanctioned route unguarded.
 #
 # Contract: reads the hook payload on stdin, exits 2 to block (stderr is fed back to the model), 0 to allow.
+# To ask, it exits 0 with a permissionDecision of "ask" on stdout, which raises the permission prompt.
 
 set -euo pipefail
 # inherit_errexit: a command substitution keeps `set -e`, so a function called in one, as in
@@ -51,14 +52,13 @@ undo V{n}, add V{n+1} that reverses it. See .claude/DATABASE.md.
 MSG
 }
 
-release_artefact_block_message() {
-    cat >&2 <<MSG
-BLOCKED: ${1} is a hand-authored release artefact owned by the maintainer.
-
-Leave it untouched - including when it already looks modified in the working tree - unless the user's request
-explicitly says to update this file. If the user did ask for it, they can confirm and re-run, or edit it
-themselves. Note the pom's <version> is CI-owned and is bumped separately by .github/scripts/bump_version.sh.
-MSG
+# Asks rather than blocks: the maintainer owns these files, so their approval is what makes the edit legitimate.
+ask_about_release_artefact() {
+    jq -nc --arg path "${1}" '{hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "ask",
+        permissionDecisionReason: ($path + " is a hand-authored release artefact. Approve only if you asked for this change.")
+    }}'
 }
 
 # ---------------------------------------------------------------------------------------------------------
@@ -81,8 +81,7 @@ if [[ -n "${file_path}" ]]; then
             fi
             ;;
         RELEASE_NOTES.md | VERSION)
-            release_artefact_block_message "${relative_path}"
-            exit "${BLOCK}"
+            ask_about_release_artefact "${relative_path}"
             ;;
         *)
             ;;
@@ -150,6 +149,10 @@ segment_touches_existing_migration() {
 readonly REDIRECT_TO_MIGRATION=">>?[[:space:]]*[^[:space:]]*${MIGRATION_DIR}/[^[:space:]]*\.sql"
 readonly REDIRECT_TO_RELEASE_ARTEFACT='>>?[[:space:]]*[^[:space:]]*(RELEASE_NOTES\.md|VERSION)'
 
+# Asked about only once every segment has been checked, so that approving it cannot let through a later segment
+# that must be blocked.
+artefact_to_ask_about=""
+
 while IFS= read -r segment; do
     [[ -z "${segment}" ]] && continue
 
@@ -172,11 +175,14 @@ while IFS= read -r segment; do
     if [[ "${segment}" =~ ${RELEASE_ARTEFACT} ]]; then
         artefact="${BASH_REMATCH[3]}"
         if [[ "${writes}" == true || "${segment}" =~ ${REDIRECT_TO_RELEASE_ARTEFACT} ]]; then
-            release_artefact_block_message "${artefact}"
-            exit "${BLOCK}"
+            artefact_to_ask_about="${artefact}"
         fi
     fi
 done < <(sed -E "s/${SEGMENT_SEPARATORS}/\n/g" <<<"${command_text}" || true)
+
+if [[ -n "${artefact_to_ask_about}" ]]; then
+    ask_about_release_artefact "${artefact_to_ask_about}"
+fi
 
 # tool_name is read for completeness; every tool this hook matches carries one of the two inputs above.
 : "${tool_name}"
