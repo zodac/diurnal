@@ -27,6 +27,7 @@ services:
           pids: "256"
     memswap_limit: "2G"
     environment:
+      # The secrets below can be read from files instead (DB_PASSWORD_FILE etc.), see "Secrets from Files" in README.md
       # Database configuration
       DB_HOST: "diurnal-db"
       DB_PORT: "5432"

@@ -210,7 +210,8 @@ keeping it as a super-user in case of any IdP issues.
 
 ## Environment Variables
 
-Diurnal is configured entirely through environment variables on the `diurnal` container.
+Diurnal is configured entirely through environment variables on the `diurnal` container. The secret ones can be
+[read from files](#secrets-from-files) instead.
 
 ### Required
 
@@ -229,6 +230,51 @@ Diurnal is configured entirely through environment variables on the `diurnal` co
 | `DB_USER` | `diurnal_user` | Database user                     |
 
 The Compose files also tune PostgreSQL itself; those knobs live in [Performance Tuning](#performance-tuning).
+
+### Secrets from Files
+
+An environment variable is visible to anyone who can run `docker inspect`. Each secret can be read from a file instead, by setting the variable
+below to the path of that file inside the container:
+
+| Variable                             | Replaces                        |
+|--------------------------------------|---------------------------------|
+| `DB_PASSWORD_FILE`                   | `DB_PASSWORD`                   |
+| `NOTE_ENCRYPTION_KEY_FILE`           | `NOTE_ENCRYPTION_KEY`           |
+| `NOTE_ENCRYPTION_PREVIOUS_KEYS_FILE` | `NOTE_ENCRYPTION_PREVIOUS_KEYS` |
+| `OIDC_CLIENT_SECRET_FILE`            | `OIDC_CLIENT_SECRET`            |
+
+For example, with Compose secrets:
+
+```yaml
+services:
+  diurnal:
+    environment:
+      DB_PASSWORD_FILE: /run/secrets/diurnal_db_password
+      NOTE_ENCRYPTION_KEY_FILE: /run/secrets/diurnal_note_encryption_key
+    secrets:
+      - diurnal_db_password
+      - diurnal_note_encryption_key
+
+secrets:
+  diurnal_db_password:
+    file: ./secrets/diurnal_db_password
+  diurnal_note_encryption_key:
+    file: ./secrets/diurnal_note_encryption_key
+```
+
+The file's whole content is the value, except that a line break at the end is ignored. Diurnal refuses to start if a file is missing, unreadable or
+empty, or if both a variable and its `_FILE` form are set.
+
+Compose keeps the ownership and permissions the file has on the host, so it must be readable by the user the container runs as (`65532` in the example
+Compose file):
+
+```bash
+sudo chown 65532 ./secrets/diurnal_*
+sudo chmod 400 ./secrets/diurnal_*
+```
+
+The PostgreSQL image has its own equivalent, `POSTGRES_PASSWORD_FILE`. The example Compose file runs that container as a different user (`999`), so
+give it its own copy of the password file, owned by `999`.
 
 ### Application
 
@@ -516,7 +562,7 @@ command:
 An application backup must make sure to cover two things:
 
 1. The database (every account, action, log and note)
-2. `NOTE_ENCRYPTION_KEY` (the only way to read the notes)
+2. `NOTE_ENCRYPTION_KEY`, or the file `NOTE_ENCRYPTION_KEY_FILE` points to (the only way to read the notes)
 
 > **Losing `NOTE_ENCRYPTION_KEY` loses every note, permanently.** There is no second copy and no recovery - not from the database, not from a backup,
 > not by an administrator. Keep it wherever you keep `DB_PASSWORD`, and make sure it survives a container rebuild.
