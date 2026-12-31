@@ -35,7 +35,7 @@ These bind before any other document is read, and several are enforced by a `Pre
 
 > **Never touch `RELEASE_NOTES.md` or `VERSION`.** Hand-authored release artefacts owned by the maintainer — leave
 > them alone even when they appear modified in the working tree, unless the request explicitly names them. The
-> pom's `<version>` is CI-owned and bumped separately by `.github/scripts/bump_version.sh`.
+> pom's `<version>` is CI-owned and bumped separately by the release (`code-quality-config/scripts/release/bump.sh`).
 
 > **Log output must be plain ASCII — never an em-dash (`—`) or any other non-ASCII character in a string that
 > reaches the logs**: `LOGGER.*` messages, exception messages, and startup-failure text alike. The production

@@ -81,7 +81,7 @@ jobs:
       contents: read
 
     steps:
-      # cache-enabled: the action keys ~/.m2/repository on hashFiles('**/pom.xml'), which bump_version.sh
+      # cache-enabled: the action keys ~/.m2/repository on hashFiles('**/pom.xml'), which bump.sh
       # changes on every release - so the key never matched and a fresh ~440MB entry was written every run.
       # See the note in `gate-build`, which owns the replacement cache; this job only READS it (via
       # actions/cache/restore, which has no save step) so exactly one writer keeps the entry current.
@@ -196,7 +196,7 @@ jobs:
       # linter configs would depend on a second clone happening to leave them behind.
       #
       # cache-enabled: this action caches ~/.m2/repository under a key ending in hashFiles('**/pom.xml'),
-      # and bump_version.sh rewrites the pom's <version> on EVERY release - so the key never matched and a
+      # and bump.sh rewrites the pom's <version> on EVERY release - so the key never matched and a
       # fresh ~440MB entry was saved every single run. That is the same failure the Grype step below carries
       # a warning about, and it was by far the biggest consumer of the repository's 10GB cache budget (3.5GB
       # across 8 entries in one day), evicting the Qodana index and Playwright browsers that actually pay for
@@ -445,7 +445,7 @@ jobs:
       # ~2m30s) and is warm from then on, which is the right way round for a gate.
       #
       # THE POM IS HASHED WITH ITS OWN <version> REDACTED, which is why this is a hand-rolled sha256 and
-      # not a second `hashFiles(...)` argument. bump_version.sh rewrites that element to the next
+      # not a second `hashFiles(...)` argument. bump.sh rewrites that element to the next
       # -SNAPSHOT and commits it at the end of EVERY release, so the pom is guaranteed to differ from the
       # one the previous release cached against - hashing the file as-is meant the key never matched on a
       # release run, and every release paid the full cold ~10m scan AND left another ~420MB orphan in the
@@ -690,6 +690,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # need full history + tags for the changelog and tagging
+          submodules: true # code-quality-config: the release scripts
 
       - name: Fetch tags
         run: git fetch --tags
@@ -699,7 +700,7 @@ jobs:
           git config user.name "publisher"
           git config user.email "github-actions@github.com"
 
-      # Maven is needed by the version-bump step (bump_version.sh), which runs `mvn versions:set` on
+      # Maven is needed by the version-bump step (bump.sh), which runs `mvn versions:set` on
       # every release. Pinning it here (rather than relying on the runner's pre-installed Maven) keeps
       # the toolchain consistent with the `test` job.
       # cache-enabled: this job runs `mvn versions:set` and nothing else, so it resolves a handful of POMs
@@ -766,7 +767,7 @@ jobs:
       # glob in the upload step at the end of this job leaves behind). They land in docs/screenshots, which
       # is gitignored, so nothing exported here can ride along on the version-bump commit.
       #
-      # THIS MUST RUN BEFORE `bump_version.sh`, which is the whole reason it sits here rather than beside
+      # THIS MUST RUN BEFORE `bump.sh`, which is the whole reason it sits here rather than beside
       # the upload step that consumes it. That script rewrites VERSION (to the NEXT patch) and pom.xml (to
       # the matching -SNAPSHOT) in the working tree, and the Dockerfile COPYs both into `previewbuild` - so
       # a build run after it misses the cache at that COPY, rebuilds the fast-jar, and boots an app whose
@@ -786,27 +787,10 @@ jobs:
           outputs: type=local,dest=docs/screenshots
           cache-from: type=registry,ref=zodac/diurnal:cache
 
-      - name: Get previous tag
-        id: prev_tag
-        run: |
-          # Latest existing VERSION tag (empty on the very first release; the changelog script handles
-          # that). --match is load-bearing: the standalone `readme-assets` asset-host release carries a git
-          # tag of that name on the branch tip, which an unfiltered describe returns in preference to the
-          # release tags - silently generating every later changelog from the wrong range.
-          prev_tag="$(git describe --tags --abbrev=0 --match='[0-9]*' 2>/dev/null || true)"
-          echo "prev_tag=${prev_tag}" >> "${GITHUB_OUTPUT}"
-
-      - name: Generate categorised changelog
-        run: .github/scripts/generate_changelog.sh "${{ steps.prev_tag.outputs.prev_tag }}"
-
-      # Assemble the release body: optional RELEASE_NOTES.md (if non-empty) + Docker pull line +
-      # the categorised changelog (exported as env.changelog_content by the step above). Exposed as
-      # steps.release_body.outputs.body for the Create GitHub Release step.
-      - name: Build release body
+      # RELEASE_NOTES.md, the image, and the commits since the last release. Before the tag, which it would take for the last one
+      - name: Write the release's notes
         id: release_body
-        env:
-          CHANGELOG_CONTENT: ${{ env.changelog_content }}
-        run: .github/scripts/generate_github_release_content.sh "${VERSION}" "${{ steps.prev_tag.outputs.prev_tag }}"
+        run: code-quality-config/scripts/release/notes.sh --image "zodac/diurnal:${VERSION}"
 
       - name: Tag the released version
         run: git tag "${VERSION}"
@@ -815,7 +799,7 @@ jobs:
       # that actually exists - it is pinned rather than :latest so an upgrade is deliberate (a MAJOR bump can
       # break a deployment; see README.md's Versioning section). Rewritten here, after the push above has put
       # that tag on Docker Hub, so the file on master never names a version nobody can pull. Staged, not
-      # committed: bump_version.sh below commits the whole index.
+      # committed: bump.sh below commits the whole index.
       - name: Pin the example Compose file to the released version
         run: |
           sed -i -E "s|^(\s*image: zodac/diurnal:).*|\1${VERSION}|" docs/docker-compose.example.yml
@@ -823,14 +807,11 @@ jobs:
           grep -n 'image: zodac/diurnal:' docs/docker-compose.example.yml
 
       - name: Bump patch version in VERSION file for the next cycle
-        run: .github/scripts/bump_version.sh "${VERSION}"
+        run: code-quality-config/scripts/release/bump.sh "${VERSION}"
 
-      - name: Push version-bump commit and release tag
-        uses: ad-m/github-push-action@v1.3.0
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          branch: master
-          tags: true
+      # The checkout left its token in place for this. All or nothing: if the branch moved during the run, nothing is pushed
+      - name: Push the commit and the tag
+        run: git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "refs/tags/${VERSION}"
 
       - name: Create GitHub Release
         uses: ncipollo/release-action@v1.21.0
