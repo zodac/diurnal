@@ -64,7 +64,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Read version
         id: version
@@ -86,7 +86,7 @@ jobs:
       # See the note in `gate-build`, which owns the replacement cache; this job only READS it (via
       # actions/cache/restore, which has no save step) so exactly one writer keeps the entry current.
       - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.24.0
+        uses: s4u/setup-maven-action@29e36362a78c7b97abb9aa8ee8f0d04a00c3d931 # v1.24.0
         with:
           cache-enabled: false
           java-distribution: 'temurin'
@@ -94,7 +94,7 @@ jobs:
           maven-version: '3.10.3'
 
       - name: Restore the Maven repository
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-m2-
@@ -167,7 +167,7 @@ jobs:
     steps:
       # submodules: code-quality-config holds the linter configs used by the -Dall gate.
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           submodules: true
@@ -187,7 +187,7 @@ jobs:
 
       - name: Set up Node.js
         if: steps.gate.outputs.selected != ''
-        uses: actions/setup-node@v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
 
@@ -203,7 +203,7 @@ jobs:
       # themselves. The cache is taken over by the explicitly-keyed step below instead.
       - name: Setup Maven Action
         if: steps.gate.outputs.selected != ''
-        uses: s4u/setup-maven-action@v1.24.0
+        uses: s4u/setup-maven-action@29e36362a78c7b97abb9aa8ee8f0d04a00c3d931 # v1.24.0
         with:
           checkout-enabled: false
           cache-enabled: false
@@ -229,7 +229,7 @@ jobs:
 
       - name: Cache the Maven repository
         if: steps.gate.outputs.selected != ''
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-m2-${{ steps.m2_day.outputs.day }}
@@ -249,7 +249,7 @@ jobs:
       - name: Cache Playwright browsers
         id: playwright-cache
         if: steps.gate.outputs.selected != ''
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('tests/package-lock.json') }}
@@ -288,7 +288,7 @@ jobs:
     steps:
       # submodules: code-quality-config holds the shared hadolint config and the grype won't-fix ignore list.
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           submodules: true
@@ -313,14 +313,14 @@ jobs:
       # drives the built image with a host-side Playwright suite.
       - name: Set up Node.js
         if: steps.gate.outputs.selected != ''
-        uses: actions/setup-node@v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
 
       - name: Cache Playwright browsers
         id: playwright-cache
         if: steps.gate.outputs.selected != ''
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('tests/package-lock.json') }}
@@ -360,7 +360,7 @@ jobs:
 
       - name: Cache Grype vulnerability DB
         if: steps.gate.outputs.selected != ''
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/code-quality-gate/grype
           key: ${{ runner.os }}-grype-db-${{ steps.grype_day.outputs.day }}
@@ -385,7 +385,7 @@ jobs:
       # hashed into the cache key below - without them they would hash to nothing and every submodule bump
       # would silently reuse a stale index.
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           submodules: true
@@ -410,7 +410,7 @@ jobs:
       # no repository worth caching here (cache-enabled is off for the same reason it is off in gate-build).
       - name: Setup Maven Action
         if: steps.gate.outputs.selected != ''
-        uses: s4u/setup-maven-action@v1.24.0
+        uses: s4u/setup-maven-action@29e36362a78c7b97abb9aa8ee8f0d04a00c3d931 # v1.24.0
         with:
           checkout-enabled: false
           cache-enabled: false
@@ -471,7 +471,7 @@ jobs:
 
       - name: Cache Qodana index
         if: steps.gate.outputs.selected != ''
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .qodana/cache
           key: ${{ runner.os }}-qodana-${{ steps.qodana_key.outputs.key }}
@@ -512,7 +512,7 @@ jobs:
       # "running all steps", and the suite runs on every single push. Fail-open is the right default
       # inside the script; here it would quietly undo the point of this job.
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           submodules: true # code-quality-config: holds the gate
@@ -613,12 +613,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # cache-enabled: see the note in `gate-build`. This job runs `mvn versions:set` alone, so it has no
       # repository worth caching, and the action's pom-hash key changed on every release anyway.
       - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.24.0
+        uses: s4u/setup-maven-action@29e36362a78c7b97abb9aa8ee8f0d04a00c3d931 # v1.24.0
         with:
           checkout-enabled: false
           cache-enabled: false
@@ -635,11 +635,11 @@ jobs:
         run: mvn versions:set -DnewVersion="${VERSION}" -DgenerateBackupPoms=false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.4.1
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Needed for `cache-to` below - writing the registry cache is an authenticated push.
       - name: Log in to Docker Hub
-        uses: docker/login-action@v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -649,7 +649,7 @@ jobs:
       # passing a different value re-runs the whole Postgres + Chromium + app-boot stage instead of hitting
       # the cache. One execution here then serves the published image and the exported README screenshots.
       - name: Verify the preview-generation image build
-        uses: docker/build-push-action@v7.4.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -687,7 +687,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # need full history + tags for the changelog and tagging
           submodules: true # code-quality-config: the release scripts
@@ -707,7 +707,7 @@ jobs:
       # and has no repository worth a ~440MB cache entry. Left on, the action wrote one every run under a
       # key ending in hashFiles('**/pom.xml') that a release always changes - see the note in `gate-build`.
       - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.24.0
+        uses: s4u/setup-maven-action@29e36362a78c7b97abb9aa8ee8f0d04a00c3d931 # v1.24.0
         with:
           checkout-enabled: false
           cache-enabled: false
@@ -719,10 +719,10 @@ jobs:
         run: mvn versions:set -DnewVersion="${VERSION}" -DgenerateBackupPoms=false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.4.1
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -745,7 +745,7 @@ jobs:
       # full hit and no layer is re-pushed. Only THIS build passes them: the `preview` job's verification
       # build is thrown away, and leaving it unlabelled keeps its (identical) layers reusable here.
       - name: Build and push Docker image
-        uses: docker/build-push-action@v7.4.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -776,7 +776,7 @@ jobs:
       # the expensive Postgres + Chromium `screenshots` stage is a cache hit and the footer in the captured
       # pixels is the released version.
       - name: Export the README screenshots from the image build
-        uses: docker/build-push-action@v7.4.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
@@ -814,7 +814,7 @@ jobs:
         run: git push --atomic origin "HEAD:${GITHUB_REF_NAME}" "refs/tags/${VERSION}"
 
       - name: Create GitHub Release
-        uses: ncipollo/release-action@v1.21.0
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           name: v${{ env.VERSION }}
@@ -889,7 +889,7 @@ jobs:
       # debugged here. Observed once for real on the v1.0.1 release: `Sending PATCH request / Error:
       # Forbidden`, with every preceding step - including the image push on the same API token - green.
       - name: Update the Docker Hub repository overview
-        uses: peter-evans/dockerhub-description@v5.0.1
+        uses: peter-evans/dockerhub-description@19aa72802ae6730a0c3106ae5a7927a91d2177d4 # v5.0.1
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}

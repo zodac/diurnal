@@ -56,7 +56,7 @@ jobs:
     steps:
       # No submodules: this job runs no part of the quality gate, only the Crowdin CLI over the bundles.
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Read the project ID from the authoritative CrowdIn configuration.
       - name: Confirm Crowdin project
@@ -121,7 +121,7 @@ jobs:
       # selector above the file list means a branch exists. The workflow_dispatch dryrun input prints the
       # file list the CLI actually resolved, which is the run to trust rather than the first green one.
       - name: Upload sources and translations to Crowdin
-        uses: crowdin/github-action@v3.6.1
+        uses: crowdin/github-action@c056ce8775da27bb0648edc1b2164349b2a25cc0 # v3.6.1
         with:
           config: 'crowdin.yml'
           crowdin_branch_name: master

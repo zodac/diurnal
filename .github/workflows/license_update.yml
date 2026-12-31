@@ -18,13 +18,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           submodules: true # code-quality-config: holds the shared linter configs used by Maven
 
       - name: Set up maven
-        uses: s4u/setup-maven-action@v1.24.0
+        uses: s4u/setup-maven-action@29e36362a78c7b97abb9aa8ee8f0d04a00c3d931 # v1.24.0
         with:
           checkout-enabled: false # It would undo the update, and drop the submodules
           java-distribution: 'temurin'
@@ -66,7 +66,7 @@ jobs:
 
       - name: Push changes
         if: env.has_changes == 'true'
-        uses: ad-m/github-push-action@v1.3.0
+        uses: ad-m/github-push-action@881a6320fdb16eb5318c5054f31c218aec2b324c # v1.3.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           branch: master
