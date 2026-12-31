@@ -86,7 +86,7 @@ jobs:
       # See the note in `gate-build`, which owns the replacement cache; this job only READS it (via
       # actions/cache/restore, which has no save step) so exactly one writer keeps the entry current.
       - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.22.0
+        uses: s4u/setup-maven-action@v1.24.0
         with:
           cache-enabled: false
           java-distribution: 'temurin'
@@ -203,7 +203,7 @@ jobs:
       # themselves. The cache is taken over by the explicitly-keyed step below instead.
       - name: Setup Maven Action
         if: steps.gate.outputs.selected != ''
-        uses: s4u/setup-maven-action@v1.22.0
+        uses: s4u/setup-maven-action@v1.24.0
         with:
           checkout-enabled: false
           cache-enabled: false
@@ -410,7 +410,7 @@ jobs:
       # no repository worth caching here (cache-enabled is off for the same reason it is off in gate-build).
       - name: Setup Maven Action
         if: steps.gate.outputs.selected != ''
-        uses: s4u/setup-maven-action@v1.22.0
+        uses: s4u/setup-maven-action@v1.24.0
         with:
           checkout-enabled: false
           cache-enabled: false
@@ -618,7 +618,7 @@ jobs:
       # cache-enabled: see the note in `gate-build`. This job runs `mvn versions:set` alone, so it has no
       # repository worth caching, and the action's pom-hash key changed on every release anyway.
       - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.22.0
+        uses: s4u/setup-maven-action@v1.24.0
         with:
           checkout-enabled: false
           cache-enabled: false
@@ -706,7 +706,7 @@ jobs:
       # and has no repository worth a ~440MB cache entry. Left on, the action wrote one every run under a
       # key ending in hashFiles('**/pom.xml') that a release always changes - see the note in `gate-build`.
       - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.22.0
+        uses: s4u/setup-maven-action@v1.24.0
         with:
           checkout-enabled: false
           cache-enabled: false
@@ -908,7 +908,7 @@ jobs:
       # debugged here. Observed once for real on the v1.0.1 release: `Sending PATCH request / Error:
       # Forbidden`, with every preceding step - including the image push on the same API token - green.
       - name: Update the Docker Hub repository overview
-        uses: peter-evans/dockerhub-description@v5.0.0
+        uses: peter-evans/dockerhub-description@v5.0.1
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}

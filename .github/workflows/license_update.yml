@@ -24,7 +24,7 @@ jobs:
           submodules: true # code-quality-config: holds the shared linter configs used by Maven
 
       - name: Set up maven
-        uses: s4u/setup-maven-action@v1.22.0
+        uses: s4u/setup-maven-action@v1.24.0
         with:
           checkout-enabled: false # It would undo the update, and drop the submodules
           java-distribution: 'temurin'
