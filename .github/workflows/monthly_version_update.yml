@@ -1,122 +1,27 @@
 name: Monthly Dependency and Submodule Update
 
-# Moves every pinned version (.github/scripts/update_dependency_versions.sh), runs the whole gate on the result, and only then pushes it to
-# master, which releases it through publish.yml. A failure leaves master untouched.
-#
-# Two jobs, so the versions just moved to never run beside a token that can write: `update` runs them with read-only access and hands its
-# change over as a patch, and `commit`, which holds the write token, runs none of them.
-#
-# Needs the GH_INTEGRATION_APP_CLIENT_ID variable and the APP_PRIVATE_KEY secret. The App's token may push workflow changes, and its push
-# starts publish.yml; GITHUB_TOKEN can do neither.
+# Moves every version that this project pins, through the workflow that all projects share: it updates, runs the whole gate on the result,
+# and only then pushes it. A failure leaves the branch untouched. The push starts publish.yml, which releases it.
 on:
   schedule:
-    # Runs on the 2nd of every month at 03:00 UTC
-    - cron: "0 3 2 * *"
+    - cron: "0 3 2 * *" # a day after code-quality-config and ai-sandbox release their own updates
   workflow_dispatch: # allows manual trigger
 
 permissions:
   contents: read
 
-concurrency:
-  group: monthly-version-update
-  cancel-in-progress: false
-
 jobs:
   update:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    outputs:
-      changed: ${{ steps.patch.outputs.changed }}
-      base: ${{ steps.patch.outputs.base }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-        with:
-          ref: master
-          submodules: true
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Update all dependency versions
-        env:
-          GITHUB_TOKEN: ${{ github.token }} # read-only: raises the API rate limit
-          UPDATE_SUMMARY_FILE: ${{ runner.temp }}/update/summary.txt
-          UPDATE_NOTES_FILE: ${{ runner.temp }}/notes.txt
-        run: |
-          mkdir -p "${RUNNER_TEMP}/update"
-          touch "${UPDATE_SUMMARY_FILE}" "${UPDATE_NOTES_FILE}"
-          .github/scripts/update_dependency_versions.sh
-          {
-            echo "## New major versions, to apply by hand"
-            sed 's/^/- /' "${UPDATE_NOTES_FILE}"
-          } >> "${GITHUB_STEP_SUMMARY}"
-
-      - name: Make the patch
-        id: patch
-        run: |
-          git add -A
-          git diff --cached --binary > "${RUNNER_TEMP}/update/update.patch"
-          git diff --cached --stat
-          if [ -s "${RUNNER_TEMP}/update/update.patch" ]; then changed=true; else changed=false; fi
-          {
-            echo "changed=${changed}"
-            echo "base=$(git rev-parse HEAD)"
-          } >> "${GITHUB_OUTPUT}"
-
-      - name: Run all lints and tests
-        if: steps.patch.outputs.changed == 'true'
-        env:
-          # A lighter load and wider limits than a workstation's: the runner shares its cores with the app, PostgreSQL and k6
-          PERF_RATE: "5"
-          PERF_VUS: "10"
-          PERF_P95_TOLERANCE: "8"
-          PERF_DROPPED_MAX: "50"
-        run: .github/scripts/lint_and_tests.sh --all --verbose
-
-      - name: Hand the patch to the commit job
-        if: steps.patch.outputs.changed == 'true'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: dependency-update
-          path: ${{ runner.temp }}/update/
-          if-no-files-found: error
-          retention-days: 1
-
-  commit:
-    needs: update
-    if: needs.update.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Generate GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@v3.5.0
-        with:
-          client-id: ${{ vars.GH_INTEGRATION_APP_CLIENT_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ needs.update.outputs.base }}
-          token: ${{ steps.app-token.outputs.token }}
-
-      - name: Fetch the patch
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: dependency-update
-          path: ${{ runner.temp }}/update/
-
-      # A plain fast-forward: if master moved during the run the push is rejected, so what lands is what was tested
-      - name: Commit and push
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-          git apply --index "${RUNNER_TEMP}/update/update.patch"
-          {
-            echo "[CI] Updating versions"
-            echo
-            sed 's/^/- /' "${RUNNER_TEMP}/update/summary.txt"
-          } | tee -a "${GITHUB_STEP_SUMMARY}" > "${RUNNER_TEMP}/message.txt"
-          git commit -F "${RUNNER_TEMP}/message.txt"
-          git push origin HEAD:master
+    uses: zodac/code-quality-config/.github/workflows/monthly_update.yml@1.9.0
+    with:
+      gate-arguments: "--all --verbose"
+      # A lighter load and wider limits than a workstation's: the runner shares its cores with the app, PostgreSQL and k6
+      environment: |
+        PERF_RATE=5
+        PERF_VUS=10
+        PERF_P95_TOLERANCE=8
+        PERF_DROPPED_MAX=50
+      timeout-minutes: 90
+      commit-subject: "[CI] Updating versions"
+    secrets:
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
