@@ -152,7 +152,7 @@ reverted; the migration and template rules live in the `db`/`ui` skills and this
 Not to be confused with `.claude/hooks/`. Installed by `.hooks/install_hooks.sh`, and both matter before a commit:
 
 - **`commit-msg`** requires `[Category] Text` on **EVERY non-empty line**, not just the subject.
-- **`pre-commit`** runs the whole auto-detected gate when on `master`, so creating a commit there takes as long as
+- **`pre-commit`** runs the whole auto-detected gate, so creating a commit takes as long as
   the gate does (~10 minutes) and can fail. It is deliberately pre-commit rather than pre-push — see the comment
   in the script for the SSH-timeout reason, and do not move it.
 
