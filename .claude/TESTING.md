@@ -85,14 +85,14 @@ which
 `.perf-state.*` scratch dirs. The E2E runner then **refuses to run** if its port is still served by something it did not start (typically a
 `quarkus:dev` instance, which also uses 8081) rather than silently testing an unknown app — override with `E2E_HTTP_PORT`.
 
-**The E2E jar boots in the gate's pinned JDK, not the host's.** The `java` step passes `E2E_JAVA_IMAGE` (its `MVN_JDK_IMAGE`, the JDK the Maven
-tier compiles with), and `run-e2e.sh` runs the JVM in that image as container `diurnal-gate-e2e-app` on the database's compose network, publishing
+**The E2E jar boots in the gate's pinned JDK, not the host's.** `java:e2e` passes `E2E_JAVA_IMAGE` (the JDK of the `Dockerfile`, which `java:mvn`
+compiles with), and `run-e2e.sh` runs the JVM in that image as container `diurnal-gate-e2e-app` on the database's compose network, publishing
 `127.0.0.1:8081`. A host JDK is not needed and does not matter. **Playwright runs in Docker too, for both the E2E and smoke tiers**
 (`PLAYWRIGHT_IN_DOCKER=true`, `tests/playwright-docker.sh`): the image tag is derived from `@playwright/test` in `tests/package.json`, so it
 needs no pin of its own; the container shares the APP container's network namespace so the browser still sees `127.0.0.1` (a service-name
 origin would be an insecure context, dropping `Secure` cookies); and the suite's dependencies install into a per-tier volume
-(`diurnal-gate-{e2e,smoke}-node-modules`, reinstalled only when the lockfile changes), never into `tests/node_modules`, which the typescript step
-may be using concurrently. This is not just tidiness: a JVM older
+(`diurnal-gate-{e2e,smoke}-node-modules`, reinstalled only when the lockfile changes), never into `tests/node_modules`, which an IDE
+may be using. This is not just tidiness: a JVM older
 than the jar's class-file release cannot load it, and the Quarkus launcher swallows the `UnsupportedClassVersionError` and exits 1 with an EMPTY
 `app.log`. A hand-run of `run-e2e.sh` without the variable falls back to the host `java`, behind a pre-flight check that names that version
 mismatch. The container has a fixed name so the next run's pre-flight sweep can `docker rm -f` it, because killing the `docker run` client does not
@@ -113,10 +113,10 @@ desync.
   E2E suite.
 - **Isolation:** dedicated compose project (`-p diurnal-smoke`), ephemeral tmpfs DB, host port **8082**. Coexists with a running prod stack. (The app
   writes nothing to the filesystem now — session state is in Postgres — so no writable secrets mount is needed.)
-- **CI wiring:** chained onto the `java` step of `.github/scripts/lint_and_tests.sh` (which runs `mvn clean install -Dall && tests/run-e2e.sh &&
-  tests/run-smoke.sh`) — **not** part of any `mvn` command. The Maven build (`-Dall`) is unit + `*IT` + linters only; the E2E and deployment-smoke
-  tiers were split out of the pom and are now chained after the Maven gate (smoke runs only if the build, ITs and E2E all passed). The image's own
-  HEALTHCHECK drives `up --wait`, so a boot failure fails the step before Playwright starts. In the wrapper's auto-detect mode any app-code or
+- **CI wiring:** the gate's `java:smoke` step (`code-quality-config-overrides/gate.d/java.sh`) — **not** part of any `mvn` command. The Maven build
+  (`-Dall`, step `java:mvn`) is unit + `*IT` + linters only. `java:smoke` shares nothing with it, so the two run at the same time; `java:e2e` waits
+  for `java:mvn`, whose jar it boots. The image's own
+  HEALTHCHECK drives `up --wait`, so a boot failure fails the step before Playwright starts. Without named steps, any app-code or
   Dockerfile/runtime change selects `java`; run the whole JVM gate explicitly with `.github/scripts/lint_and_tests.sh java`.
 
 ## Performance/load tier (`tests/perf/`)
@@ -127,9 +127,10 @@ jlink/heap bloat, a slow cold boot) that no functional tier can see. It is a sta
 and
 **not** chained onto the `java` gate — a perf regression must not fail the functional build, and vice versa), but it **is auto-detected on the SAME
 file set as `java`** (any `src/`, `frontend/`, `pom.xml`, Dockerfile or java-config change — the things that plausibly move performance), **plus** the
-perf suite's own files (`tests/perf/**`, `tests/run-perf.sh`, `tests/docker-compose.perf.yml`). It keys off `java`'s final detection outcome, so the
+perf suite's own files (`tests/perf/**`, `tests/run-perf.sh`, `tests/docker-compose.perf.yml`). The
 same comment-only / project version-bump suppression applies. Run it explicitly with **`.github/scripts/lint_and_tests.sh perf`**, scoped alongside
-others (`… java,perf`), or via `tests/run-perf.sh <port> <projectRoot>` directly; `-f/--force` and a no-tag run include it like any other step.
+others (`… java,perf`), or via `tests/run-perf.sh <port> <projectRoot>` directly; `--all` and a no-tag run include it like any other step. It
+runs alone, after every other step.
 
 - **Files:** `tests/docker-compose.perf.yml` (isolated app+DB stack from the `Dockerfile`), `tests/run-perf.sh` (build → boot-timing → seed → k6 load
   → trap-teardown), `tests/perf/seed.mjs` (k6 seeder) and `tests/perf/load.mjs` (k6 scenarios + thresholds). The k6 scripts are **`.mjs`** (ES
@@ -249,7 +250,7 @@ costs milliseconds and names the fix (`scripts/dev-teardown.sh`). **Run the tear
 
 ## The linters see NEW files, not just committed ones
 
-Both `run_javascript` and `run_shellcheck` list files with
+The gate lists every step's files with
 `git ls-files --cached --others --exclude-standard`. The `--others` half is load-bearing: a bare
 `git ls-files` lists only **tracked** files, so a brand-new script was skipped entirely until the moment it
 was committed — which is exactly when linting it matters most. A newly-extracted `note.js` shipped a real

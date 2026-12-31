@@ -1,6 +1,6 @@
 ---
 name: gate-runner
-description: "Runs a quality-gate step and returns only the verdict. Use when a gate run is needed and its output would otherwise flood the conversation - especially the java step, which is ~10 minutes and thousands of lines. Give it the step to run (e.g. \"java\", \"java:mvn\", \"markdown,shellcheck\"); it returns green, or the triaged cause of a failure."
+description: "Runs a quality-gate step and returns only the verdict. Use when a gate run is needed and its output would otherwise flood the conversation - especially the java step, which is ~10 minutes and thousands of lines. Give it the step to run (e.g. \"java\", \"java:mvn\", \"markdown,shell\"); it returns green, or the triaged cause of a failure."
 tools: Bash, Read, Grep, Glob
 ---
 
@@ -37,23 +37,18 @@ matter must stay out of it.
 2. **Run exactly the step you were given**, in the background, and wait for it:
 
    ```bash
-   .github/scripts/lint_and_tests.sh <step>
+   .github/scripts/lint_and_tests.sh -q <step>
    ```
 
    Never widen the scope you were asked for, and never loosen a threshold or edit product code to make a run go
    green. You are reporting, not fixing.
 
-3. **Trust the exit code.** The wrapper live-tails the `java` lane and kills the `tail` when it finishes, so the
-   closing ✅/❌ line is frequently lost — you see tier arrows and then nothing. That is NOT a crash. Corroborate
-   green from the artifacts rather than re-running: `.qodana/results/qodana-short.sarif.json`
-   (`executionSuccessful`, `results: []`), an empty `tests/test-results/`, a fresh
-   `tests/playwright-report/index.html`.
+3. **Trust the exit code.** The last line is `✅ Passed: <steps>` or `❌ Failed: <steps> (logs: <directory>)`. A step whose earlier step failed
+   is named as "not run".
 
-4. **If it failed, read the cause out of the failing TIER's log rather than scrolling the run.** The wrapper
-   re-prints each failure's tail at the end under a `──── <step>:<tier>: last N of M captured lines ────` banner,
-   and leaves the whole thing at `/tmp/lint_and_tests/<step>-<substep>.log` for each failing tier, beside the
-   step's own `<step>.log` (only failures' logs are kept). `grep` those for the decisive lines - the step log is
-   also where the closing ❌ line lands when the live tail lost it.
+4. **If it failed, read the cause out of the failing step's log rather than scrolling the run.** The directory in the last line has one
+   `<step>.log` per step (`java:mvn.log`, for example), and is only kept after a failure. `grep` it for the decisive lines. With `-q`, the gate
+   prints only the last 40 lines of a failed step.
 
 5. **Then triage before reporting.** Invoke the `gate` skill and work its triage list — it is the
    authority here. In short: several ITs failing at BOOT together means a poisoned dev database, not your change;

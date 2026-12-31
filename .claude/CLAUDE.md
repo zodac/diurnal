@@ -58,8 +58,8 @@ These bind before any other document is read, and several are enforced by a `Pre
 
 > **Always run the quality gate through `.github/scripts/lint_and_tests.sh`, never `mvn clean install -Dall`
 > directly**, and scope it to the step you touched — `java` after any Java/template/CSS/UI-spec change,
-> `shellcheck` after a `*.sh` edit, `markdown` after docs. **After writing or editing any shell script, running
-> `.github/scripts/lint_and_tests.sh shellcheck` and fixing everything it reports — including `info`-level notes
+> `shell` after a `*.sh` edit, `markdown` after docs. **After writing or editing any shell script, running
+> `.github/scripts/lint_and_tests.sh shell` and fixing everything it reports — including `info`-level notes
 > like `SC2312` — is mandatory.** Everything else about the gate is in the `gate` skill.
 
 > **NEVER end a turn with a question written as prose — ask it with the `AskUserQuestion` tool.** The usual shape
@@ -110,7 +110,7 @@ Everything under `.claude/` is checked in except `scheduled_tasks.lock` (if it e
 | `.claude/settings.json`         | **Project settings — the file that makes the rest work.** Registers every hook below and holds the shared permission allow/deny list. A script in `.claude/hooks/` is NOT auto-discovered; without its entry here it never runs |
 | `.claude/settings.local.json`   | Personal overrides, gitignored. Keep machine-specific paths here; anything the whole project wants belongs in `settings.json`, which survives a fresh clone                                                                     |
 | `.claude/hooks/*.sh`            | The `PreToolUse` guards. Each exits `2` to block with its reason on stderr; `RELEASE_NOTES.md`/`VERSION` ask instead                                                                                                            |
-| `.claude/hooks/tests/`          | Their behaviour tests — the `shellcheck:hooks` gate tier, and `ai-sandbox/image/final/setup.sh` at session start                                                                                                                |
+| `.claude/hooks/tests/`          | Their behaviour tests — the gate's `hooks` step, and  `ai-sandbox/image/final/setup.sh` at session start                                                                                                                        |
 | `.claude/skills/`               | The six skills, each with a `references/` folder for the parts only some tasks need                                                                                                                                             |
 | `.claude/agents/gate-runner.md` | Subagent that runs a gate step and returns only the triaged verdict - use it for the ~10-minute `java` step so its output stays out of the conversation                                                                         |
 | `.claude/commands/precommit.md` | `/precommit` - scopes the gate to the diff, checks the docs kept up, proposes a message. It does NOT commit                                                                                                                     |
@@ -123,7 +123,7 @@ prose that quotes it — and every one of those distinctions is a silent regress
 
 Those tests run in **two places, covering different failures**, because a guard fails silently either way:
 
-- **`shellcheck:hooks`** (the gate, and so `.hooks/pre-commit`) invokes the guards directly, which tests their
+- **The `hooks` step** (the gate, and so `.hooks/pre-commit`) invokes the guards directly, which tests their
   LOGIC. It is what stops a broken guard being committed. It cannot see whether they are wired up at all.
 - **`ai-sandbox/image/final/setup.sh`** runs them at session start, in the environment that will actually run
   them, which is the half the gate cannot reach: an unregistered `settings.json`, a missing `jq`, a lost `+x` bit.
@@ -176,8 +176,8 @@ scripts/dev-up.sh                    # both of the above; scripts/dev-teardown.s
 # Build JAR (no tests by default)
 mvn package
 
-# The quality gate. Bare = auto-detect changed steps; `-v` streams output; `step:substep` narrows a step.
-# Steps: docker, java, javascript, markdown, perf, shellcheck, typescript. See the `gate` skill.
+# The quality gate. Bare = the steps whose files changed; `--list` shows which and why; `java:mvn` narrows a step.
+# See the `gate` skill.
 .github/scripts/lint_and_tests.sh
 .github/scripts/lint_and_tests.sh java
 

@@ -1,0 +1,25 @@
+name: Lint
+
+on:
+  push:
+    branches: [ master ]
+  workflow_dispatch: # allows manual trigger
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          submodules: true # code-quality-config: holds the gate and the linters' rules
+
+      # All but the steps that need the application, which publish.yml runs for every push that it releases
+      - name: Run the linters
+        run: .github/scripts/lint_and_tests.sh docker:hadolint doc-sizes hooks javascript javascript-modules markdown npm shell typescript workflows

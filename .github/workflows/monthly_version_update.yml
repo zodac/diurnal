@@ -1,124 +1,122 @@
 name: Monthly Dependency and Submodule Update
 
+# Moves every pinned version (.github/scripts/update_dependency_versions.sh), runs the whole gate on the result, and only then pushes it to
+# master, which releases it through publish.yml. A failure leaves master untouched.
+#
+# Two jobs, so the versions just moved to never run beside a token that can write: `update` runs them with read-only access and hands its
+# change over as a patch, and `commit`, which holds the write token, runs none of them.
+#
+# Needs the GH_INTEGRATION_APP_CLIENT_ID variable and the APP_PRIVATE_KEY secret. The App's token may push workflow changes, and its push
+# starts publish.yml; GITHUB_TOKEN can do neither.
 on:
   schedule:
     # Runs on the 2nd of every month at 03:00 UTC
     - cron: "0 3 2 * *"
   workflow_dispatch: # allows manual trigger
 
+permissions:
+  contents: read
+
+concurrency:
+  group: monthly-version-update
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: write
-      security-events: write
-    env:
-      has_changes: "false"
-
+    timeout-minutes: 90
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+      base: ${{ steps.patch.outputs.base }}
     steps:
-      # Mint a short-lived installation token from the org-owned GitHub App
-      # This token carries `workflows: write`, which the default GITHUB_TOKEN lacks
-      - name: Generate GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@v3.4.0
-        with:
-          client-id: ${{ vars.GH_INTEGRATION_APP_CLIENT_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-
-      - name: Checkout repository (with submodules)
+      - name: Checkout code
         uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0 # Needed for pushing tags
+          ref: master
           submodules: true
-          token: ${{ steps.app-token.outputs.token }}
-
-      - name: Fetch tags
-        run: git fetch --tags
-
-      - name: Configure git user
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-
-      # Only the wrapper's `java` step runs on the host toolchain (Maven drives the CSS build and the
-      # managed IT database itself); docker/javascript/typescript/markdown/shellcheck/perf all run
-      # inside pinned Docker images, so they need nothing installed here. Hence: JDK+Maven, Node, and the
-      # two npm installs below - and nothing else.
-      - name: Cache local .m2
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.m2/repository
-          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
-          restore-keys: |
-            ${{ runner.os }}-maven-
-
-      - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.22.0
-        with:
-          checkout-fetch-depth: 0
-          java-distribution: "temurin"
-          java-version: "27"
-          maven-version: "3.10.3"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '26.15.1'
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Update all dependency versions
         env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: ./.github/scripts/update_dependency_versions.sh
-
-      # Installed AFTER the update step so the refreshed lockfiles are the ones exercised. frontend/ backs
-      # the POM's css-build + vendor-assets execs; tests/ backs the E2E and deployment-smoke tiers, whose
-      # runners install the Chromium build they pin themselves - only the OS-level libs it needs are
-      # pulled here (`install-deps`), since those are what a bare runner lacks.
-      - name: Install CSS build dependencies
-        working-directory: frontend
-        run: npm ci
-
-      - name: Install E2E dependencies and browser OS libraries
-        working-directory: tests
+          GITHUB_TOKEN: ${{ github.token }} # read-only: raises the API rate limit
+          UPDATE_SUMMARY_FILE: ${{ runner.temp }}/update/summary.txt
+          UPDATE_NOTES_FILE: ${{ runner.temp }}/notes.txt
         run: |
-          npm ci
-          npx playwright install-deps chromium
+          mkdir -p "${RUNNER_TEMP}/update"
+          touch "${UPDATE_SUMMARY_FILE}" "${UPDATE_NOTES_FILE}"
+          .github/scripts/update_dependency_versions.sh
+          {
+            echo "## New major versions, to apply by hand"
+            sed 's/^/- /' "${UPDATE_NOTES_FILE}"
+          } >> "${GITHUB_STEP_SUMMARY}"
 
-      # -f runs every step whole (docker - both its hadolint and grype tiers - java, javascript, markdown,
-      # perf, shellcheck, typescript), so a monthly bump to a Dockerfile pin, an npm/eslint dep or a
-      # shell/markdown tool is tested too - not just the Java side.
+      - name: Make the patch
+        id: patch
+        run: |
+          git add -A
+          git diff --cached --binary > "${RUNNER_TEMP}/update/update.patch"
+          git diff --cached --stat
+          if [ -s "${RUNNER_TEMP}/update/update.patch" ]; then changed=true; else changed=false; fi
+          {
+            echo "changed=${changed}"
+            echo "base=$(git rev-parse HEAD)"
+          } >> "${GITHUB_OUTPUT}"
+
       - name: Run all lints and tests
-        # Perf-tier calibration for the shared 2-vCPU GitHub runner, mirroring publish.yml: offer a lighter
-        # load and widen the latency budget so we measure service time rather than queueing, while the
-        # error-rate budgets stay strict. Only the `perf` step reads these.
+        if: steps.patch.outputs.changed == 'true'
         env:
+          # A lighter load and wider limits than a workstation's: the runner shares its cores with the app, PostgreSQL and k6
           PERF_RATE: "5"
           PERF_VUS: "10"
           PERF_P95_TOLERANCE: "8"
-          # The 2-vCPU runner shares its cores with the app, Postgres and k6, so the generator
-          # itself can miss its schedule. Allow a few dropped iterations rather than 0 (the
-          # local default), while still failing on a collapse in offered load.
           PERF_DROPPED_MAX: "50"
-        run: .github/scripts/lint_and_tests.sh -f -v
+        run: .github/scripts/lint_and_tests.sh --all --verbose
 
-      - name: Check for changes
-        id: detect_changes
-        run: |
-          if [ -n "$(git status --porcelain)" ]; then
-            git add -A
-            echo "has_changes=true" >> $GITHUB_ENV
-          fi
-
-      - name: Commit changes
-        id: change_commit
-        if: env.has_changes == 'true'
-        run: git commit -m '[CI] Updating versions'
-
-      - name: Push changes
-        if: env.has_changes == 'true'
-        uses: ad-m/github-push-action@v1.3.0
+      - name: Hand the patch to the commit job
+        if: steps.patch.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7.0.2
         with:
-          branch: master
-          github_token: ${{ steps.app-token.outputs.token }}
+          name: dependency-update
+          path: ${{ runner.temp }}/update/
+          if-no-files-found: error
+          retention-days: 1
+
+  commit:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3.5.0
+        with:
+          client-id: ${{ vars.GH_INTEGRATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.update.outputs.base }}
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Fetch the patch
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: dependency-update
+          path: ${{ runner.temp }}/update/
+
+      # A plain fast-forward: if master moved during the run the push is rejected, so what lands is what was tested
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git apply --index "${RUNNER_TEMP}/update/update.patch"
+          {
+            echo "[CI] Updating versions"
+            echo
+            sed 's/^/- /' "${RUNNER_TEMP}/update/summary.txt"
+          } | tee -a "${GITHUB_STEP_SUMMARY}" > "${RUNNER_TEMP}/message.txt"
+          git commit -F "${RUNNER_TEMP}/message.txt"
+          git push origin HEAD:master

@@ -8,7 +8,7 @@
 # not documentation that quotes it. Every one of those distinctions is a regression waiting to happen, in a place
 # where a false negative is silent and a false positive blocks ordinary work - so they are pinned here.
 #
-# Run directly, or through the gate: .github/scripts/lint_and_tests.sh shellcheck:hooks
+# Run directly, or through the gate: .github/scripts/lint_and_tests.sh hooks
 #
 # Also run at session start by ai-sandbox/image/final/setup.sh, which covers the half this cannot: whether the guards are
 # actually REGISTERED and runnable in the environment, rather than whether their logic is right.

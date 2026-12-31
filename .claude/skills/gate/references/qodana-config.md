@@ -11,7 +11,7 @@ Its timings and its config are both easy to get wrong, so keep these to hand whe
   CI caches `.qodana/cache` but never `.qodana/results` (the SARIF must not be inherited). Running it in parallel
   with Maven stays worth it on a busy machine (436s together against 581s sequentially), and **capping the scan's
   CPU makes it worse** — the two just converge on equal finish times.
-- **Its config is not at the repo root**, so the CLI does not find it by convention: the wrapper passes
+- **Its config is not at the repo root**, so the CLI does not find it by convention: the gate passes
   `code-quality-config-overrides/qodana.yaml` with `--config`, and so must any hand-run scan. The grype ignore list
   sits beside it (`code-quality-config-overrides/.grype.yaml`, passed with `-c`), so the repo root holds no linter
   dotfiles at all.
@@ -26,8 +26,8 @@ Its timings and its config are both easy to get wrong, so keep these to hand whe
   `- group: "category:…"` is silently re-enabled by it.
 - **It reports on Java source only** — the profile's first entry is `ignore: ["*", "**/*", "!**/*.java"]`, so every
   other file type stays with the gate that already covers it.
-- **Both its inputs are in the submodule** (`git submodule update --init` is a prerequisite; the wrapper refuses to
+- **Both its inputs are in the submodule** (`git submodule update --init` is a prerequisite; the gate refuses to
   start the container without them). The dead-code check needs the entry points in
-  `code-quality-config/java/qodana/overrides/`, which the wrapper copies into `.qodana/idea-config` and mounts over
+  `code-quality-config/java/qodana/overrides/`, which the gate copies into `.qodana/idea-config` and mounts over
   `.idea/` inside the container — without them 238 framework-instantiated declarations report as unused, with them
   0. A change under `code-quality-config/java/` or to that `qodana.yaml` auto-detects as the `java` step.

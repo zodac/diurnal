@@ -2,7 +2,7 @@
 #
 # Runs a Playwright suite inside the official Playwright image, so the E2E and deployment-smoke tiers need
 # nothing on the host beyond Docker: no Node, no `npm ci`, no `npx playwright install`. SOURCED (not run)
-# by tests/run-e2e.sh and tests/run-smoke.sh, which use it when lint_and_tests.sh sets
+# by tests/run-e2e.sh and tests/run-smoke.sh, which use it when the gate sets
 # PLAYWRIGHT_IN_DOCKER=true; a hand-run of either script without it keeps using the host's Playwright.
 #
 # The image tag is DERIVED from the @playwright/test pin in tests/package.json rather than pinned again
@@ -20,8 +20,7 @@
 #                     for helpers/db.ts) the suite can too.
 #   node_modules      installed into a per-tier Docker VOLUME, never the host's tests/node_modules. The host
 #                     directory is shared with the typescript lint step, which can run at the same time, and
-#                     `npm ci` deletes before it reinstalls (see run_lint_typescript in lint_and_tests.sh for
-#                     the race that caused). The suite is mounted at /pw/tests with the volume at
+#                     `npm ci` deletes before it reinstalls (which caused a race). The suite is mounted at /pw/tests with the volume at
 #                     /pw/node_modules, where module resolution finds it by walking up; a host
 #                     tests/node_modules, if any, is masked with an empty tmpfs so a stale local install can
 #                     never shadow it. One volume per tier because the E2E and smoke tiers run in parallel

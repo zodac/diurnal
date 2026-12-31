@@ -8,11 +8,17 @@ directory named for the submodule they layer over, instead of as dotfiles at the
 [crowdin.yml](../crowdin.yml) — is unrelated to that submodule and lives here anyway, for the same "no tool
 dotfiles at the repo root" reason rather than because it overrides anything code-quality-config ships.
 
-Nothing here is found by convention. Each tool is pointed at its file explicitly — Grype with `-c`, Qodana with
-`--config`, SonarQube by having its properties read out and passed as `-D`s (all three by
-[lint_and_tests.sh](../.github/scripts/lint_and_tests.sh)), Checkstyle by the
-`<checkstyle-project-suppression-file>` property in `pom.xml`, CrowdIn with `--config` on a hand-run `crowdin` CLI
-invocation (not yet wired into the gate) — so a scan/sync run by hand must do the same.
+It also holds what diurnal adds to the shared gate and version updater of the submodule, which its
+[guide](../code-quality-config/scripts/README.md) explains:
+
+- `gate.conf` and `update.conf`: settings.
+- `gate.d/`: the project's own steps. `java.sh` replaces the shared step of that name.
+- `update.d/`: the project's own version updates.
+
+None of the tools' files is found by convention. The steps in `gate.d/` point each tool at its file: Grype with `--config`, Qodana with
+`--config`, and SonarQube by having its properties read out and passed as `-D`s. `pom.xml` names Checkstyle's, in
+`<checkstyle-project-suppression-file>`. CrowdIn needs `--config` on a hand-run `crowdin` CLI invocation (it isn't part of the gate). A scan or
+sync run by hand must do the same.
 
 Relative paths *inside* these files are mostly repo-root-relative, with one exception worth knowing before editing
 `qodana.yaml`: its `imports:` resolves against **this directory** (hence the `../` in front of the submodule profile),
@@ -29,7 +35,7 @@ rules.
 #### [Grype](https://github.com/anchore/grype)
 
 - [.grype.yaml](./.grype.yaml) — the CVEs this project accepts, appended to the submodule's shared ignore list. Passed
-  first of the two `-c` files, so its scalars win.
+  first of the two `--config` files, so its scalars win.
 
 ### Java
 

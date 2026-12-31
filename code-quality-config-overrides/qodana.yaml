@@ -1,7 +1,7 @@
 # Whole-program static analysis (the IntelliJ inspection engine in CI) - the only check in the gate that sees an unused PUBLIC declaration.
 # The inspection profile and the IDE entry-point overrides live in the code-quality-config submodule; run it with `lint_and_tests.sh java:qodana`.
 #
-# This file is NOT at the repo root, so the CLI does not find it by convention - lint_and_tests.sh passes it with `--config`, and a hand-run scan
+# This file is NOT at the repo root, so the CLI does not find it by convention - the gate passes it with `--config`, and a hand-run scan
 # must do the same. The relative paths below do NOT all resolve the same way, whatever `--config --help` says about them being project-based:
 #   - `imports:` resolves against THIS FILE's directory, which is why the profile below is reached through `../`. A path that does not resolve is
 #     reported ("imports file not found") and the scan exits non-zero, so this one cannot go wrong quietly.

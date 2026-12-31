@@ -39,8 +39,8 @@ COMPOSE_FILE="docker-compose.dev.yml"
 DB_PROJECT="diurnal-dev"
 APP_PID=""
 
-# The JDK image to boot the jar in. lint_and_tests.sh sets it to the same pinned image its Maven tier
-# compiles with (MVN_JDK_IMAGE), so the JVM that runs the jar is the one that built it, whatever `java` the
+# The JDK image to boot the jar in. the gate sets it to the same pinned image its Maven tier
+# compiles with (the Dockerfile's), so the JVM that runs the jar is the one that built it, whatever `java` the
 # host has - or none. A host JDK older than the jar's class-file release cannot load it, and the Quarkus
 # launcher swallows that error, exiting 1 with nothing written to app.log. Unset (a hand-run of this
 # script), the jar boots on the host's `java` as before, behind check_java_release below.
@@ -54,7 +54,7 @@ DB_NETWORK="${DB_PROJECT}_default"
 APP_CONTAINER="diurnal-gate-e2e-app"
 
 # Whether the Playwright suite runs in the Playwright image too (tests/playwright-docker.sh), which
-# lint_and_tests.sh sets alongside E2E_JAVA_IMAGE so the tier needs nothing on the host but Docker. It shares
+# the gate sets alongside E2E_JAVA_IMAGE so the tier needs nothing on the host but Docker. It shares
 # the APP container's network namespace, so it needs the containerised app.
 PLAYWRIGHT_IN_DOCKER="${PLAYWRIGHT_IN_DOCKER:-false}"
 PLAYWRIGHT_CONTAINER="diurnal-gate-e2e-playwright"

@@ -41,7 +41,7 @@ Run the quality gate. Bare, it auto-detects which steps your change needs; a ste
 ```bash
 .github/scripts/lint_and_tests.sh              # auto-detect
 .github/scripts/lint_and_tests.sh java         # after any Java, template, CSS or UI change (~10 minutes)
-.github/scripts/lint_and_tests.sh shellcheck   # after editing any .sh file
+.github/scripts/lint_and_tests.sh shell        # after editing any .sh file
 .github/scripts/lint_and_tests.sh markdown     # after editing any .md file
 ```
 

@@ -42,7 +42,7 @@ COMPOSE_FILE="docker-compose.smoke.yml"
 PROJECT="diurnal-smoke"
 
 # Whether the smoke suite runs in the Playwright image (tests/playwright-docker.sh) rather than on the
-# host's Node; lint_and_tests.sh sets it so the tier needs nothing on the host but Docker. It shares the
+# host's Node; the gate sets it so the tier needs nothing on the host but Docker. It shares the
 # smoke APP container's network namespace, where the app is 127.0.0.1:8080 (its in-container port, see
 # docker-compose.smoke.yml) - the host-published ${PORT} is only for the host-side checks below.
 PLAYWRIGHT_IN_DOCKER="${PLAYWRIGHT_IN_DOCKER:-false}"

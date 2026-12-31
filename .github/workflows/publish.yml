@@ -116,13 +116,12 @@ jobs:
   # the pipeline still got SLOWER (25m37s -> 27m54s). Every cache restore in the job together came to ~24s of
   # those ~26 minutes: the caches move DOWNLOAD time, and what is left is compute.
   #
-  # The compute is the problem, and it is a scheduling one. lint_and_tests.sh runs the java gate's tiers
-  # concurrently, costing max(mvn + e2e, smoke, qodana) instead of their sum - a design calibrated, in that
-  # script's own comments, ON A 16-CORE BOX. A standard GitHub runner is 4 vCPU, so PITest, Chromium, a
+  # The compute is the problem, and it is a scheduling one. the gate runs its steps
+  # concurrently, costing max(mvn + e2e, smoke, qodana) instead of their sum - a design calibrated, 
+  # by measurement, ON A 16-CORE BOX. A standard GitHub runner is 4 vCPU, so PITest, Chromium, a
   # multi-stage image build and the IntelliJ indexer time-share four cores and the max() collapses back
-  # towards the sum; the script records the tiers stretching by +25% (mvn) and +70% (the scan) merely under a
-  # load holding 7 of 16 cores. On top of that a `docker` step including its grype tier is deliberately NOT
-  # lane-eligible, so the CVE scan ran serially after all of it.
+  # towards the sum; the tiers were measured to stretch by +25% (mvn) and +70% (the scan) merely under a
+  # load holding 7 of 16 cores.
   #
   # So the tiers are split across JOBS, which is the same move already made for `perf` and `preview` and for
   # the same reason: a separate job is a separate VM, so each group gets four uncontended cores instead of a
@@ -149,12 +148,12 @@ jobs:
     permissions:
       contents: read
     # Fold SonarQube analysis into the existing Maven build (no duplicate build): SONARQUBE_ANALYSIS=true
-    # makes lint_and_tests.sh append -Dsonarqube to its `mvn clean install -Dall`, and the parent-pom reads
+    # makes java:mvn append -Dsonarqube to its `mvn clean install -Dall`, and the parent-pom reads
     # the host URL + token straight from these env vars (sonar.host.url / sonar.token). Because a release
     # only ever runs on a master push / manual dispatch, every release is analysed and uploaded.
     #
     # The analysis is filed under the VERSION file's release version rather than the pom's -SNAPSHOT, which
-    # the scanner would otherwise default to: lint_and_tests.sh passes -Dsonar.projectVersion itself. It has
+    # the scanner would otherwise default to: the step passes -Dsonar.projectVersion itself. It has
     # to be done there and not here - the `publish` job's `mvn versions:set` is a separate job on its own
     # checkout, and runs only once this one is already green.
     #
@@ -276,12 +275,6 @@ jobs:
       - name: Run the Maven build and E2E suite
         if: steps.gate.outputs.selected != ''
         env:
-          # Not a perf knob: how much of each failing TIER's log the wrapper re-prints before its summary.
-          # Wider here than the local default of 40 because this excerpt is all a red run leaves behind -
-          # the logs themselves live in the runner's /tmp and die with the job, so anything the tail cuts
-          # off is gone rather than one `grep` away. 150 covers a Maven reactor summary with its whole
-          # failing-test list, or a Playwright failure with its diff.
-          GATE_FAILURE_TAIL_LINES: "150"
           GATE_SELECTED: ${{ steps.gate.outputs.selected }}
         run: .github/scripts/lint_and_tests.sh "${GATE_SELECTED}" -v -e
 
@@ -300,10 +293,8 @@ jobs:
           fetch-depth: 0
           submodules: true
 
-      # `docker` whole rather than `docker:grype` - see the note above the gate jobs. The smoke tier is named
-      # first but the ORDER here does not decide execution: lint_and_tests.sh runs the lane-eligible `java`
-      # step first and a grype-bearing `docker` step in the serial tail, which is precisely the order that
-      # makes the second image build a cache hit.
+      # `docker` whole rather than `docker:grype` - see the note above the gate jobs. docker:grype waits for java:smoke, which makes its image
+      # build a cache hit.
       - name: Resolve the steps this job owns
         id: gate
         env:
@@ -371,7 +362,7 @@ jobs:
         if: steps.gate.outputs.selected != ''
         uses: actions/cache@v6.1.0
         with:
-          path: ~/.cache/grype-db
+          path: ~/.cache/code-quality-gate/grype
           key: ${{ runner.os }}-grype-db-${{ steps.grype_day.outputs.day }}
           restore-keys: |
             ${{ runner.os }}-grype-db-
@@ -379,19 +370,8 @@ jobs:
       - name: Run the deployment-smoke suite and the image scan
         if: steps.gate.outputs.selected != ''
         env:
-          # Absolute path => the wrapper's `docker run -v` bind-mounts this cached dir as Grype's DB
-          # cache (instead of the default named volume), so the actions/cache step above persists it.
-          GRYPE_DB_CACHE_VOLUME: /home/runner/.cache/grype-db
-          GATE_FAILURE_TAIL_LINES: "150"
           GATE_SELECTED: ${{ steps.gate.outputs.selected }}
         run: .github/scripts/lint_and_tests.sh "${GATE_SELECTED}" -v -e
-
-      # The Grype scanner runs as root, so the cached DB files are root-owned; hand them back to the
-      # runner user so actions/cache's post-job tar can read them when saving. `always()` so the cache
-      # is still saved (and the next run stays warm) even if the scan above failed.
-      - name: Fix Grype DB cache ownership
-        if: always()
-        run: sudo chown -R "$USER" /home/runner/.cache/grype-db || true
 
   gate-qodana:
     name: Gate - whole-program analysis
@@ -499,13 +479,12 @@ jobs:
       - name: Run the whole-program analysis
         if: steps.gate.outputs.selected != ''
         env:
-          GATE_FAILURE_TAIL_LINES: "150"
           GATE_SELECTED: ${{ steps.gate.outputs.selected }}
         run: .github/scripts/lint_and_tests.sh "${GATE_SELECTED}" -v -e
 
   # The k6 performance/load suite, run BESIDE the gate rather than serially after it.
   #
-  # Inside lint_and_tests.sh `perf` deliberately runs last and alone, because it MEASURES the application
+  # In the gate `perf` deliberately runs last and alone, because it MEASURES the application
   # and anything sharing the box distorts the numbers into queue time. A separate GitHub job is a separate
   # VM, so that isolation is preserved exactly - the suite still has a whole runner to itself, of the same
   # spec - which is why every budget below carries over unchanged from when it ran inside `test`. What is
@@ -536,6 +515,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          submodules: true # code-quality-config: holds the gate
 
       # Printed rather than assumed. Every budget below is calibrated against a specific core count, and
       # the standard runner has been resized before (public repositories moved from 2 vCPU to 4), which
@@ -575,9 +555,8 @@ jobs:
       # THE SUITE IS RUN ONLY IF AUTO-DETECTION SELECTS IT, and the script is asked rather than second-guessed.
       # `perf` triggers on the same file set as `java` (anything feeding the runtime, the app
       # code or the dependencies) plus the suite's own files, with java's comment-only and version-bump
-      # suppression applied - rules that live in detect_changed_steps and nowhere else. Restating them in
-      # an `if:` here would be a second copy free to drift; `--list-steps` reports the real verdict.
-      # `grep -qx` so a scoped entry can never match on a substring.
+      # suppression applied - rules that live in code-quality-config-overrides/gate.d/perf.sh and nowhere else. Restating them in
+      # an `if:` here would be a second copy free to drift; `--list` reports the real verdict.
       - name: Run the performance suite if auto-detection selects it
         env:
           PERF_RATE: "5"
@@ -587,10 +566,6 @@ jobs:
           # its schedule. Allow a few dropped iterations rather than 0 (the local default), while still
           # failing on a collapse in offered load.
           PERF_DROPPED_MAX: "25"
-          # Not a perf knob: how much of the failing tier's log the wrapper re-prints before its summary.
-          # Wider than the local default of 40 because this excerpt is all a red run leaves behind - the
-          # logs live in the runner's /tmp and die with the job.
-          GATE_FAILURE_TAIL_LINES: "150"
         run: |
           # The detection is run into a VARIABLE rather than straight down a pipe into grep, so that the
           # two ways of not running the suite stay distinguishable. Piped, a script that failed outright
@@ -600,14 +575,14 @@ jobs:
           # whose selector is broken should do. (-euo pipefail is explicit because the Actions default
           # shell is `bash -e` WITHOUT pipefail.)
           set -euo pipefail
-          selected="$(.github/scripts/lint_and_tests.sh --list-steps)"
-          if grep -qx 'perf' <<<"${selected}"; then
+          selected="$(.github/scripts/lint_and_tests.sh --list)"
+          if grep -q '^▶ *perf:' <<<"${selected}"; then
             .github/scripts/lint_and_tests.sh perf -v -e
           else
             echo "Auto-detection did not select 'perf': nothing in this release changes what the suite"
             echo "measures (the runtime image, the app code, the dependencies, or the suite itself), so"
             echo "running it would re-measure an unchanged application. Skipped."
-            echo "Steps it did select: ${selected//$'\n'/, }"
+            echo "${selected}"
           fi
 
   # The preview-generation image build, verified in PARALLEL with the gate instead of inside `publish`.

@@ -26,47 +26,49 @@ unless something fails.
 ## 2. Pick the narrowest step
 
 ```bash
-.github/scripts/lint_and_tests.sh              # auto-detect: only the steps whose files changed
+.github/scripts/lint_and_tests.sh              # only the steps whose files changed since the last release
 .github/scripts/lint_and_tests.sh java         # the whole JVM gate
-.github/scripts/lint_and_tests.sh java,shellcheck
-.github/scripts/lint_and_tests.sh -v java      # stream full output (default hides it, prints on fail)
-.github/scripts/lint_and_tests.sh java:qodana  # ONE tier of a step
-.github/scripts/lint_and_tests.sh --list-steps # print what auto-detect WOULD run, run nothing
+.github/scripts/lint_and_tests.sh java,shell
+.github/scripts/lint_and_tests.sh java:qodana  # ONE step of a group
+.github/scripts/lint_and_tests.sh -q java      # only the end of a failed step's output
+.github/scripts/lint_and_tests.sh --list       # which steps would run, and why the others wouldn't. Runs nothing
+.github/scripts/lint_and_tests.sh --all        # every step
 ```
 
-Steps: `docker`, `java`, `javascript`, `markdown`, `perf`, `shellcheck`, `typescript`.
-Substeps: `docker:hadolint` / `docker:grype`; `java:mvn` / `java:e2e` / `java:smoke` / `java:qodana`;
-`shellcheck:lint` / `shellcheck:hooks`.
+The gate itself is shared (`code-quality-config/scripts/gate.sh`, see the `README.md` beside it). What is particular to this project is in
+`code-quality-config-overrides/`: `gate.conf` (settings), `gate.d/` (steps) and `update.d/` (for the monthly version update).
 
-`--list-steps` is how to answer "why did CI run that step, and not this one?" without paying for a run - it
-prints the selection to stdout (the reasoning, e.g. `Skipping java: only comment ... changes`, goes to
-stderr). `publish.yml`'s `perf` job calls it for real: the release names its gate steps explicitly, so that
-job asks the script whether the perf suite is worth running rather than re-stating the trigger rules in a
-workflow `if:`. It is rejected alongside `-f/--force` or an explicit step list, which bypass detection.
+| Steps                                                              | From                  |
+|--------------------------------------------------------------------|-----------------------|
+| `java:mvn`, `java:e2e`, `java:smoke`, `java:qodana` (`java`: all)  | This project          |
+| `docker:grype`, `perf`, `hooks`, `doc-sizes`, `javascript-modules` | This project          |
+| `docker:hadolint`, `javascript`, `typescript`, `npm`               | `code-quality-config` |
+| `shell`, `markdown`, `workflows`                                   | `code-quality-config` |
+
+`--list` is how to answer "why did CI run that step, and not this one?" without paying for a run. `publish.yml`'s `perf` job calls it for real:
+the release names its gate steps explicitly, so that job asks the gate whether the perf suite is worth running rather than re-stating the
+trigger rules in a workflow `if:`. A change of `code-quality-config` or of the overrides selects every step.
 
 | You changed                      | Run                                                                      |
 |----------------------------------|--------------------------------------------------------------------------|
 | Java, a template, CSS, a UI spec | `java`                                                                   |
-| A `*.sh` file                    | `shellcheck` (**mandatory** after any shell edit)                        |
-| A `.claude/hooks/` guard         | `shellcheck` — both tiers; the `hooks` one pins the guards' behaviour    |
-| A migration, `VERSION`           | `shellcheck:hooks` — the guards read the real tree, so it can drift      |
+| A `*.sh` file                    | `shell` (**mandatory** after any shell edit)                             |
+| A `.claude/hooks/` guard         | `shell,hooks` — `hooks` pins the guards' behaviour                       |
+| A migration, `VERSION`           | `hooks` — the guards read the real tree, so it can drift                 |
 | Markdown / docs                  | `markdown`                                                               |
 | A Dockerfile (iterating)         | `docker:hadolint` — skip the multi-minute CVE scan                       |
 | A dependency version             | `docker:grype`                                                           |
 | Only a unit test's logic         | `mvn test -Dtests -Dtest=MyTestClass` — the one gate with no scoped step |
 
-`java` is the whole JVM gate: `mvn clean install -Dall` (unit + `*IT` + linters), then — only if green — the E2E
-tier, with the deployment-smoke and Qodana tiers in parallel alongside. **The Maven build is unit + `*IT` +
-linters ONLY.** E2E, smoke and perf are chained onto the wrapper's steps and are in no `mvn` command; do not
+`java` is the whole JVM gate: `java:mvn` (`mvn clean install -Dall`: unit + `*IT` + linters), then — only if green — `java:e2e`,
+with `java:smoke` and `java:qodana` in parallel alongside. **The Maven build is unit + `*IT` +
+linters ONLY.** E2E, smoke and perf are steps of the gate and are in no `mvn` command; do not
 re-add them to the pom.
 
 ## 3. Reading the result
 
-**Trust the exit code.** The wrapper live-tails the `java` lane and kills the `tail` when the lane finishes, so the
-closing `✅ Java gate passed` / `❌ failed` line is frequently lost — you see tier progress arrows and then nothing.
-That looks exactly like the gate died mid-run and invites a needless ~8-minute re-run. To corroborate green without
-re-running, check the artifacts: `.qodana/results/qodana.sarif.json` (`runs[0].results` empty), an empty
-`tests/test-results/`, and a fresh `tests/playwright-report/index.html`.
+**Trust the exit code**, and the last line: `✅ Passed: <steps>`, or `❌ Failed: <steps> (logs: <directory>)`. A step that waits for one that
+failed is reported as not run, and counts as a failure.
 
 > **Read the FULL `qodana.sarif.json`, never `qodana-short.sarif.json`.** The short file is a false green here: on a
 > confirmed-red Qodana tier it was observed reporting `executionSuccessful: true` and `results: []` while the full
@@ -87,19 +89,9 @@ The case that prompted this: adding `implements Serializable` to a record to sil
 Javadoc warnings, and three separate local `-Dlint` runs reported "clean" because every grep was scoped to
 failures. Both the rule and the warnings turned out to be avoidable - see `OptionPreview`'s Javadoc.
 
-**Every failing step's output is re-printed at the end of the run**, under a
-`──── <step>:<tier>: last N of M captured lines ────` banner, before the `❌ Failed steps` summary. That is the
-place to read a failure from: a parallel run reports one the moment its lane is reaped, which can be a whole java
-stream and a multi-minute serial tail before the run actually ends.
-
-**The excerpt is per TIER for a step that has tiers**, because a step log holds all of them in the order the
-terminal saw them, which for concurrent tiers is not the order they finished in: a `java` run that died in the
-Maven build replays its PASSING smoke suite on top, so the step log's last 40 lines are five green Playwright specs
-and the reactor summary is thousands of lines further up. The banner names the log it read - `<step>-<substep>.log`
-per failing tier, beside the step's own `<step>.log` - both under `/tmp/lint_and_tests/` and kept after the run (a
-passing one's is deleted), so `grep` those rather than scrolling. `GATE_FAILURE_TAIL_LINES` (default 40) widens the
-excerpt; `GATE_LOG_DIR` moves the directory. Under `-v` the failure lines name the log instead of suggesting a
-re-run with the flag the run already used.
+**A failed step's whole output is printed when it finishes**, while the others still run (`-e` stops them instead). Each step has a log of its
+own, `<step>.log` in the directory that the last line names, so `grep` that rather than scrolling. The logs are removed when everything passed,
+unless `GATE_LOG_DIR` names a directory for them. Output isn't live: to follow a long step, `tail -f` its log.
 
 ## 4. Triage: is this failure actually mine?
 

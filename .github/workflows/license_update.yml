@@ -21,6 +21,15 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          submodules: true # code-quality-config: holds the shared linter configs used by Maven
+
+      - name: Set up maven
+        uses: s4u/setup-maven-action@v1.22.0
+        with:
+          checkout-enabled: false # It would undo the update, and drop the submodules
+          java-distribution: 'temurin'
+          java-version: '27'
+          maven-version: '3.10.3'
 
       - name: Update license year
         run: |
@@ -29,28 +38,19 @@ jobs:
           PREVIOUS_YEAR=$((CURRENT_YEAR - 1))
 
           # Find and replace '<free text> 2024-<previous_year>' with '<free text> 2024-<current_year>'
-          find . -type f -not -path './.git/*' -exec sed -i "s/\(2024-\)\(${PREVIOUS_YEAR}\)/\1${CURRENT_YEAR}/g" {} +
+          find . -type f -not -path './.git/*' -not -path './ai-sandbox/*' -not -path './code-quality-config/*' -exec sed -i "s/\(2024-\)\(${PREVIOUS_YEAR}\)/\1${CURRENT_YEAR}/g" {} +
 
           if [ -z "$(git status --porcelain)" ]; then
             echo "No changes to commit"
-            echo "has_changes=false" >> $GITHUB_ENV
+            echo "has_changes=false" >> "${GITHUB_ENV}"
           else
-            echo "has_changes=true" >> $GITHUB_ENV
+            echo "has_changes=true" >> "${GITHUB_ENV}"
           fi
-
-      - name: Set up maven
-        uses: s4u/setup-maven-action@v1.22.0
-        if: env.has_changes == 'true'
-        with:
-          checkout-fetch-depth: 0
-          java-distribution: 'temurin'
-          java-version: '27'
-          maven-version: '3.10.3'
 
       - name: Run linters and unit/integration tests
         id: application_tests
         if: env.has_changes == 'true'
-        # See PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS in .github/scripts/lint_and_tests.sh.
+        # See PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS in code-quality-config-overrides/gate.d/java.sh.
         env:
           PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS: 'true'
         run: mvn clean install -Dlint -Dtests -Dcss.build.skip=true
