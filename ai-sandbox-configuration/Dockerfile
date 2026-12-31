@@ -5,16 +5,21 @@
 # are added ABOVE this layer, so a Claude release never rebuilds anything here. Built by
 # ai-sandbox/sandbox.sh with this directory as the build context.
 #
-# Adds JDK 27, Maven, Playwright's Chromium OS libraries and the brand tooling. The pins are maintained
+# Adds JDK 27, Maven and the brand tooling. The libraries of Playwright's Chromium come from ai-sandbox's
+# `playwright` layer (SANDBOX_LAYERS in sandbox.conf), which this one is built on. The pins are maintained
 # by .github/scripts/update_dependency_versions.sh, which matches the two `AS jdk` / `AS maven` stage
 # lines below and the BEGIN/END DEBIAN PACKAGES block, so keep their shape.
 #
 # Layer order: the toolchain COPYs first (rarely move, and a change re-copies everything below), then
-# the Playwright libs (rerun only when their list changes), the ENV block, and the most volatile apt
-# pins last.
+# the ENV block, and the most volatile apt pins last.
+
+# The version for the `playwright` layer: ai-sandbox/sandbox.sh reads it here. It follows tests/package.json, kept in step by
+# .github/scripts/update_dependency_versions.sh. The browser itself isn't in the image: the sandbox's setup downloads it into
+# the `pw` cache volume on first open.
+ARG PLAYWRIGHT_VERSION=1.66.1
 
 # The base image to build on - always passed by sandbox.sh.
-ARG BASE_IMAGE
+ARG BASE_IMAGE=ai-sandbox-base:unset
 
 # ── Toolchain source stages (their payload is copied into the shared base) ────
 # Each is only mined for its self-contained toolchain directory; none of their base OS reaches the image.
@@ -23,40 +28,16 @@ ARG BASE_IMAGE
 FROM eclipse-temurin:27.0.1.1_4-jdk AS jdk
 FROM maven:3.10.3-eclipse-temurin-27 AS maven
 
-# ── Playwright Chromium's OS shared libs: the package LIST (libnspr4, libnss3, …) ─
-# Playwright's own `install-deps` resolves the correct set (the names drift across Debian releases), run
-# on a copy of the shared base so the list is exactly what the runtime stage is missing. The browser
-# BINARY stays out of the image, to avoid baking ~150MB of Chromium into every layer: the sandbox's own
-# setup (ai-sandbox/image/final/setup.sh) downloads it into the `pw` cache volume on first open. The pin
-# below follows tests/package.json, kept in step by .github/scripts/update_dependency_versions.sh.
-FROM ${BASE_IMAGE} AS playwright-deps
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-# hadolint ignore=DL3008,DL3009
-RUN --mount=type=cache,id=playwright-apt-cache,target=/var/cache/apt,sharing=locked --mount=type=cache,id=playwright-npm,target=/root/.npm,sharing=locked \
-    apt-get update \
-    && apt-mark showmanual | sort > /tmp/before \
-    && npx --yes playwright@1.66.1 install-deps chromium \
-    && apt-mark showmanual | sort | comm -13 /tmp/before - > /playwright-packages.txt \
-    && test -s /playwright-packages.txt
-
-# ── Runtime: the shared base + this project's toolchains ──────────────────────
+# ── Runtime: the shared layers + this project's toolchains ──────────────────────
 FROM ${BASE_IMAGE}
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 COPY --from=jdk   /opt/java/openjdk /opt/java/openjdk
 COPY --from=maven /usr/share/maven  /opt/maven
 
-# hadolint ignore=DL3008,DL3009
-RUN --mount=type=bind,from=playwright-deps,source=/playwright-packages.txt,target=/tmp/playwright-packages.txt --mount=type=cache,target=/var/cache/apt,sharing=locked --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update \
-    && xargs -a /tmp/playwright-packages.txt apt-get install -yqq --no-install-recommends
-
 # These reach the session as-is (the entrypoint keeps the environment).
-# PLAYWRIGHT_BROWSERS_PATH - let Playwright manage its own Chromium, cached under $HOME and persisted via
-#   the `pw` volume rather than baked into the image.
 ENV JAVA_HOME=/opt/java/openjdk \
     MAVEN_HOME=/opt/maven \
-    PLAYWRIGHT_BROWSERS_PATH=/home/dev/.cache/ms-playwright \
     PATH=/opt/java/openjdk/bin:/opt/maven/bin:${PATH}
 
 # ── Project + brand tooling (the most churn-prone block: kept last) ───────────
