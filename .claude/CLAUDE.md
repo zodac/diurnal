@@ -100,61 +100,7 @@ section index, so `grep -n '^#'` the file and read only the range you need.
 | [`NOTES.md`](NOTES.md)               | The per-date notes feature — **read before touching `net.zodac.diurnal.note`, the dashboard grid, the calendar month cache, or the Stats notes rows** |
 | [`TRANSFER.md`](TRANSFER.md)         | The per-user export/import — **read before touching `net.zodac.diurnal.transfer`, `NoteService.replaceAll`, or the Settings Data card**               |
 | [`PRIVACY.md`](PRIVACY.md)           | Every byte that leaves a deployment — **read before adding ANY outbound call, third-party browser asset, or `app.*` setting naming a host**           |
-
-## How the agent tooling is wired
-
-Everything under `.claude/` is checked in except `scheduled_tasks.lock` (if it exists).
-
-| Path                            | What it is                                                                                                                                                                                                                      |
-|---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `.claude/settings.json`         | **Project settings — the file that makes the rest work.** Registers every hook below and holds the shared permission allow/deny list. A script in `.claude/hooks/` is NOT auto-discovered; without its entry here it never runs |
-| `.claude/settings.local.json`   | Personal overrides, gitignored. Keep machine-specific paths here; anything the whole project wants belongs in `settings.json`, which survives a fresh clone                                                                     |
-| `.claude/hooks/*.sh`            | The `PreToolUse` guards. Each exits `2` to block with its reason on stderr; `RELEASE_NOTES.md`/`VERSION` ask instead                                                                                                            |
-| `.claude/hooks/tests/`          | Their behaviour tests — the gate's `hooks` step, and  `ai-sandbox/image/final/setup.sh` at session start                                                                                                                        |
-| `.claude/skills/`               | The six skills, each with a `references/` folder for the parts only some tasks need                                                                                                                                             |
-| `.claude/agents/gate-runner.md` | Subagent that runs a gate step and returns only the triaged verdict - use it for the ~10-minute `java` step so its output stays out of the conversation                                                                         |
-| `.claude/commands/precommit.md` | `/precommit` - scopes the gate to the diff, checks the docs kept up, proposes a message. It does NOT commit                                                                                                                     |
-| `.claude/*.md`                  | This file and the deep-reference docs                                                                                                                                                                                           |
-
-**Adding or changing a guard means updating `.claude/hooks/tests/run-hook-tests.sh` in the same change.** Each
-guard draws a deliberately narrow line — block an edit to an EXISTING migration but not the creation of the next
-one, block `docker-compose up` but not `-f docker-compose.dev.yml`, block a command that RUNS `mvn -Dall` but not
-prose that quotes it — and every one of those distinctions is a silent regression waiting to happen.
-
-Those tests run in **two places, covering different failures**, because a guard fails silently either way:
-
-- **The `hooks` step** (the gate, and so `.hooks/pre-commit`) invokes the guards directly, which tests their
-  LOGIC. It is what stops a broken guard being committed. It cannot see whether they are wired up at all.
-- **`ai-sandbox/image/final/setup.sh`** runs them at session start, in the environment that will actually run
-  them, which is the half the gate cannot reach: an unregistered `settings.json`, a missing `jq`, a lost `+x` bit.
-  A guard that is never invoked blocks nothing and says nothing.
-
-**The guards judge a command SEGMENT, not the whole line.** A bare mention is not enough to block on — `cat
-VERSION`, `grep -n 2.0 RELEASE_NOTES.md` and `sed -i 's|VERSION|x|' Foo.java` all pass, and so does reading or
-globbing an applied migration. What blocks is a protected path sharing a segment (split on `;`, `&&`, `||`,
-newline) with something that WRITES: one of `sed -i`/`tee`/`cp`/`mv`/`rm`/`truncate`/`dd`/`patch`/`shred`/
-`sponge`/`install`/`ln`/`chmod`/`touch`, or a `>`/`>>` onto the path itself. That still over-blocks when the
-path is only *data* — a test fixture quoting `rm VERSION` is refused even though it writes nothing — which is
-the intended direction for a guard; use the `Write`/`Edit` tools for that file instead.
-
-### Directory-scoped `CLAUDE.md`
-
-`frontend/` and `tests/` carry their own `CLAUDE.md`, loaded only when a file in that tree is touched — the cheap
-way to put a rule where it is needed without paying for it in every session.
-
-**They must NOT go under `src/main/resources/`.** Anything there is packaged into the jar, and Quarkus registers
-every file under `templates/` as a Qute template — so a `CLAUDE.md` there is PARSED, and fails the build on the
-first `{word` it meets (`Parser error in template [CLAUDE.md:11]: empty expression found`). This was tried and
-reverted; the migration and template rules live in the `db`/`ui` skills and this file's Hard rules instead.
-
-### `.hooks/` is something else entirely — the GIT hooks
-
-Not to be confused with `.claude/hooks/`. Installed by `.hooks/install_hooks.sh`, and both matter before a commit:
-
-- **`commit-msg`** requires `[Category] Text` on **EVERY non-empty line**, not just the subject.
-- **`pre-commit`** runs the whole auto-detected gate, so creating a commit takes as long as
-  the gate does (~10 minutes) and can fail. It is deliberately pre-commit rather than pre-push — see the comment
-  in the script for the SSH-timeout reason, and do not move it.
+| [`TOOLING.md`](TOOLING.md)           | How `.claude/` and the hooks are wired — **read before touching a guard, a hook, a skill or a `CLAUDE.md`**                                           |
 
 ## Commands
 
@@ -222,41 +168,12 @@ locals/params are `final`, unit-test assertions carry messages.
 
 ### Package layout
 
-Under `src/main/java/net/zodac/diurnal/`. **This is the map; the class-by-class inventory is in**
-**[`ARCHITECTURE.md`](ARCHITECTURE.md) — read it before adding a class, to see what is already there.**
+Everything is under `src/main/java/net/zodac/diurnal/`, a package for each feature. The map of the packages and their classes is in
+[`ARCHITECTURE.md`](ARCHITECTURE.md): **read it before adding a class or a package**. Two rules hold for all of them:
 
-| Package                | What lives there                                                                                                                                                                         |
-|------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `action`               | The `Action` entity, its three resources (page/internal/API), validation and the colour palette                                                                                          |
-| `log`                  | `ActionLog` (composite key, no surrogate id), the day panel, the calendar feeds, log guards                                                                                              |
-| `stats`                | `StatsService`, the `StatSubject`-keyed figures, the tile catalogue and the frequency graph                                                                                              |
-| `auth`                 | **The credentials core only** - register/login/logout, the hashing services, `Passwords`, roles                                                                                          |
-| `auth.session`         | The session substrate: entity, store, tokens, mechanism, sweeper. **A sink - depends on nothing else in `auth`**                                                                         |
-| `auth.lockout`         | Per-IP auth throttling and the admin lockout console. Also a sink                                                                                                                        |
-| `auth.oidc`            | The whole OIDC sign-in flow and its pure policy core. See [`OIDC.md`](OIDC.md)                                                                                                           |
-| `auth.security`        | The response-hardening filters: `SecurityHeadersFilter` (CSP + the static headers) and `CsrfProtectionFilter` (request-origin validation). A sink                                        |
-| `note`                 | The `Note` entity, `NoteService` (the single owner of every note write and search), keys, search, pages                                                                                  |
-| `note.crypto`          | The encryption primitives: AEAD seal/open, HKDF, key envelope, master key. Pure statics, imports nothing from `note`                                                                     |
-| `user`                 | `User`, `/api/v1/users/me`, settings, the pagination preference trio, the picker enums                                                                                                   |
-| `web`                  | The app shell only: dashboard route, `AppInfo`, error pages, request logging, assets config                                                                                              |
-| `web.admin`            | The admin console - a leaf nothing else in `web` references                                                                                                                              |
-| `page`                 | `Pages` + `PageWindow` - the one place a page number is resolved against a total and sliced                                                                                              |
-| `http`                 | Request-level plumbing owned by no feature: rollback-on-4xx, `NotUiFacing`, client address, ETags, `AppPaths`                                                                            |
-| `colour`               | `Colours` - the rules every user-chosen colour obeys. Shared by `action` and `user`                                                                                                      |
-| `persistence`          | Typed query binding (`QueryParameter`/`JpqlQuery`/`SqlQuery`) and the vendor seam. See [`DATABASE.md`](DATABASE.md)                                                                      |
-| `persistence.postgres` | The vendor half of the seam - the two `*Statements` implementations holding every statement JPQL cannot express                                                                          |
-| `stats.cache`          | The Stats page's cached figures, one row per `(user, subject)`. **A sink**, which is what lets every writer invalidate it                                                                |
-| `transfer`             | The per-user export/import. See [`TRANSFER.md`](TRANSFER.md)                                                                                                                             |
-| `update`               | The admin-only "newer version available" check and its outbound lookup seam                                                                                                              |
-| `config`               | `AppConfig` (the `app.*` settings) and the version trio - `ReleaseVersion`/`ApplicationVersion`/`QuarkusApplicationConfig`                                                               |
-| `openapi`              | The API document's shape: `DiurnalApiDefinition`, `PublicApiFilter` (strips everything outside `/api/v1`), the Swagger-docs admin gate, `ApiErrorResponse`/`ApiPages`                    |
-| `status`               | `/api/v1/status` - liveness/readiness, version and uptime. The Dockerfile's `HEALTHCHECK` probes it; anonymous by design                                                                 |
-| `text`                 | The shared free-text validation pipeline - `TextFields` (the ONE catalogue of every length bound and content rule), the rules, outcomes and banner. See [`TEXT_INPUT.md`](TEXT_INPUT.md) |
-| `time`                 | `AppClock` (the single source of every date-boundary "now"), `DaySpan`, and the calendar/label/duration formatting helpers                                                               |
-
-**A cross-cutting helper belongs in `http`, not in the feature package that happened to need it first.** The three
-sinks (`auth.session`, `stats.cache`, `note.crypto`) depend on nothing above them, which is what lets the rest of
-the app import them freely without creating a cycle.
+- **A cross-cutting helper belongs in `http`, not in the feature package that happened to need it first.**
+- **`auth.session`, `stats.cache` and `note.crypto` are sinks**: they depend on nothing above them, so the rest of the app can import them
+  without creating a cycle.
 
 ### The three rules every endpoint obeys
 

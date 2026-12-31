@@ -1,19 +1,56 @@
 # Architecture: Package Inventory & Feature Detail
 
-> **This file is ~67 KB. Read only the section you need** - `grep -n '^#' .claude/ARCHITECTURE.md` for its
+> **This file is ~73 KB. Read only the section you need** - `grep -n '^#' .claude/ARCHITECTURE.md` for its
 > line range, then read that range rather than the whole file.
 >
+> - **Package map**
 > - **Package inventory**
 > - **Pagination**
 > - **Update check (admin-only footer indicator)**
 
-> The class-by-class contents of every package, plus the detail behind two features that need somewhere to live.
-> **[`CLAUDE.md`](CLAUDE.md) carries the package *map* — one line each, always in context. This file is the
-> inventory, read when you need to know what is already in a package before adding to it.**
+> The map of the packages, the class-by-class contents of each, and the detail behind two features that need
+> somewhere to live. **Read it when you need to know what is already in a package before adding to it.**
 
 The architectural rules that govern these packages — the API namespaces, the single-business-logic rule, who owns
 the `@Transactional`, the records/`*Extensions` split — stay in [`CLAUDE.md`](CLAUDE.md). Database-layer detail is
 in [`DATABASE.md`](DATABASE.md).
+
+## Package map
+
+Under `src/main/java/net/zodac/diurnal/`. This is the map; the classes of each package are below.
+
+| Package                | What lives there                                                                                                                                                                         |
+|------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `action`               | The `Action` entity, its three resources (page/internal/API), validation and the colour palette                                                                                          |
+| `log`                  | `ActionLog` (composite key, no surrogate id), the day panel, the calendar feeds, log guards                                                                                              |
+| `stats`                | `StatsService`, the `StatSubject`-keyed figures, the tile catalogue and the frequency graph                                                                                              |
+| `auth`                 | **The credentials core only** - register/login/logout, the hashing services, `Passwords`, roles                                                                                          |
+| `auth.session`         | The session substrate: entity, store, tokens, mechanism, sweeper. **A sink - depends on nothing else in `auth`**                                                                         |
+| `auth.lockout`         | Per-IP auth throttling and the admin lockout console. Also a sink                                                                                                                        |
+| `auth.oidc`            | The whole OIDC sign-in flow and its pure policy core. See [`OIDC.md`](OIDC.md)                                                                                                           |
+| `auth.security`        | The response-hardening filters: `SecurityHeadersFilter` (CSP + the static headers) and `CsrfProtectionFilter` (request-origin validation). A sink                                        |
+| `note`                 | The `Note` entity, `NoteService` (the single owner of every note write and search), keys, search, pages                                                                                  |
+| `note.crypto`          | The encryption primitives: AEAD seal/open, HKDF, key envelope, master key. Pure statics, imports nothing from `note`                                                                     |
+| `user`                 | `User`, `/api/v1/users/me`, settings, the pagination preference trio, the picker enums                                                                                                   |
+| `web`                  | The app shell only: dashboard route, `AppInfo`, error pages, request logging, assets config                                                                                              |
+| `web.admin`            | The admin console - a leaf nothing else in `web` references                                                                                                                              |
+| `page`                 | `Pages` + `PageWindow` - the one place a page number is resolved against a total and sliced                                                                                              |
+| `http`                 | Request-level plumbing owned by no feature: rollback-on-4xx, `NotUiFacing`, client address, ETags, `AppPaths`                                                                            |
+| `colour`               | `Colours` - the rules every user-chosen colour obeys. Shared by `action` and `user`                                                                                                      |
+| `persistence`          | Typed query binding (`QueryParameter`/`JpqlQuery`/`SqlQuery`) and the vendor seam. See [`DATABASE.md`](DATABASE.md)                                                                      |
+| `persistence.postgres` | The vendor half of the seam - the two `*Statements` implementations holding every statement JPQL cannot express                                                                          |
+| `stats.cache`          | The Stats page's cached figures, one row per `(user, subject)`. **A sink**, which is what lets every writer invalidate it                                                                |
+| `transfer`             | The per-user export/import. See [`TRANSFER.md`](TRANSFER.md)                                                                                                                             |
+| `update`               | The admin-only "newer version available" check and its outbound lookup seam                                                                                                              |
+| `config`               | `AppConfig` (the `app.*` settings) and the version trio - `ReleaseVersion`/`ApplicationVersion`/`QuarkusApplicationConfig`                                                               |
+| `openapi`              | The API document's shape: `DiurnalApiDefinition`, `PublicApiFilter` (strips everything outside `/api/v1`), the Swagger-docs admin gate, `ApiErrorResponse`/`ApiPages`                    |
+| `status`               | `/api/v1/status` - liveness/readiness, version and uptime. The Dockerfile's `HEALTHCHECK` probes it; anonymous by design                                                                 |
+| `text`                 | The shared free-text validation pipeline - `TextFields` (the ONE catalogue of every length bound and content rule), the rules, outcomes and banner. See [`TEXT_INPUT.md`](TEXT_INPUT.md) |
+| `time`                 | `AppClock` (the single source of every date-boundary "now"), `DaySpan`, and the calendar/label/duration formatting helpers                                                               |
+
+**A cross-cutting helper belongs in `http`, not in the feature package that happened to need it first.** The three
+sinks (`auth.session`, `stats.cache`, `note.crypto`) depend on nothing above them, which is what lets the rest of
+the app import them freely without creating a cycle.
 
 ## Package inventory
 
