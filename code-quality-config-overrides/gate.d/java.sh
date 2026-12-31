@@ -210,7 +210,7 @@ build_mvn_docker_cmd() {
     # maven-pmd-plugin hands it carries no lib/jrt-fs.jar, so it falls back to the JDK running it - which here
     # IS the JDK the code targets, so the fallback is correct and the
     # warning is noise. The plugin has no setting to add jrt-fs.jar, and PMD reads this switch ONLY from the
-    # environment, so no pom can turn it off; it is set wherever Maven runs the linters (license_update.yml too).
+    # environment, so no pom can turn it off; it is set wherever Maven runs the linters.
     [[ -n "${socket_gid}" ]] && MVN_DOCKER_RUN+=(--group-add "${socket_gid}")
 
     # The SonarQube analysis runs INSIDE this container - it is a goal of the same `mvn ... -Dsonarqube`

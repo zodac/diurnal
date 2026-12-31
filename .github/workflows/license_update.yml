@@ -1,76 +1,16 @@
 name: License Year Update
 
+# Writes the new year in LICENSE and in the files' headers, through the workflow that all projects share. It releases nothing
 on:
   schedule:
-    # Run at 00:30 on the first of January every year
-    - cron: '30 0 1 1 *'
+    - cron: "30 0 1 1 *" # 1 January
   workflow_dispatch: # allows manual trigger
 
+permissions:
+  contents: write
+
 jobs:
-  update-license:
-    name: License Year Update
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      actions: write
-      contents: write
-      security-events: write
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          submodules: true # code-quality-config: holds the shared linter configs used by Maven
-
-      - name: Set up maven
-        uses: s4u/setup-maven-action@29e36362a78c7b97abb9aa8ee8f0d04a00c3d931 # v1.24.0
-        with:
-          checkout-enabled: false # It would undo the update, and drop the submodules
-          java-distribution: 'temurin'
-          java-version: '27'
-          maven-version: '3.10.3'
-
-      - name: Update license year
-        run: |
-          # The same two years that the build checks the headers for: 'initial-year' of the pom.xml (or of the parent POM), and this year
-          INITIAL_YEAR=$(mvn -q -B help:evaluate -Dexpression=initial-year -DforceStdout)
-          CURRENT_YEAR=$(date -u +%Y)
-          if [[ ! "${INITIAL_YEAR}" =~ ^20[0-9]{2}$ ]]; then
-            echo "::error::No year in the pom's initial-year: '${INITIAL_YEAR}'"
-            exit 1
-          fi
-
-          find . -type f -not -path './.git/*' -not -path './ai-sandbox/*' -not -path './code-quality-config/*' -exec sed -i -E \
-            "s/(Copyright \(c\) ${INITIAL_YEAR})(-20[0-9]{2})? zodac\.net/\1-${CURRENT_YEAR} zodac.net/" {} +
-
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "No changes to commit"
-            echo "has_changes=false" >> "${GITHUB_ENV}"
-          else
-            echo "has_changes=true" >> "${GITHUB_ENV}"
-          fi
-
-      - name: Run linters and unit/integration tests
-        id: application_tests
-        if: env.has_changes == 'true'
-        # See PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS in code-quality-config-overrides/gate.d/java.sh.
-        env:
-          PMD_JAVA_DISABLE_AUX_CLASSPATH_WARNINGS: 'true'
-        run: mvn clean install -Dlint -Dtests -Dcss.build.skip=true
-
-      - name: Commit changes
-        id: change_commit
-        if: env.has_changes == 'true'
-        run: |
-          git config user.name github-actions
-          git config user.email "actions@github.com"
-          git add .
-          git commit -m '[CI] Updating licence year'
-
-      - name: Push changes
-        if: env.has_changes == 'true'
-        uses: ad-m/github-push-action@881a6320fdb16eb5318c5054f31c218aec2b324c # v1.3.0
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          branch: master
+  update:
+    uses: zodac/code-quality-config/.github/workflows/yearly_license.yml@1.10.0
+    with:
+      gate-arguments: java:mvn # The build compares every header with initial-year and the current year
