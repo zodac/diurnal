@@ -1,7 +1,7 @@
 /*
  * BSD Zero Clause License
  *
- * Copyright (c) 2026-2026 zodac.net
+ * Copyright (c) 2026-2027 zodac.net
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted.
