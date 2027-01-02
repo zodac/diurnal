@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   update:
-    uses: zodac/code-quality-config/.github/workflows/monthly_update.yml@1.9.0
+    uses: zodac/code-quality-config/.github/workflows/monthly_update.yml@1.12.2
     with:
       gate-arguments: "--all --verbose"
       # A lighter load and wider limits than a workstation's: the runner shares its cores with the app, PostgreSQL and k6
