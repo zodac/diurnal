@@ -40,7 +40,8 @@ The gate itself is shared (`code-quality-config/scripts/gate.sh`, see the `READM
 
 | Steps                                                              | From                  |
 |--------------------------------------------------------------------|-----------------------|
-| `java:mvn`, `java:e2e`, `java:smoke`, `java:qodana` (`java`: all)  | This project          |
+| `java:mvn`, `java:e2e`, `java:smoke`                               | This project          |
+| `java:pitest`, `java:qodana` (`java`: all five)                    | This project          |
 | `docker:grype`, `perf`, `hooks`, `doc-sizes`, `javascript-modules` | This project          |
 | `docker:hadolint`, `javascript`, `typescript`, `npm`               | `code-quality-config` |
 | `shell`, `markdown`, `workflows`                                   | `code-quality-config` |
@@ -60,8 +61,9 @@ trigger rules in a workflow `if:`. A change of `code-quality-config` or of the o
 | A dependency version             | `docker:grype`                                                           |
 | Only a unit test's logic         | `mvn test -Dtests -Dtest=MyTestClass` — the one gate with no scoped step |
 
-`java` is the whole JVM gate: `java:mvn` (`mvn clean install -Dall`: unit + `*IT` + linters), then — only if green — `java:e2e`,
-with `java:smoke` and `java:qodana` in parallel alongside. **The Maven build is unit + `*IT` +
+`java` is the whole JVM gate: `java:mvn` (`mvn clean install -Dall`: unit + `*IT` + linters, without PITest), then — only if green —
+`java:e2e`, with `java:pitest`, `java:smoke` and `java:qodana` in parallel alongside. **A green `java:mvn` says nothing about mutation
+strength**: name `java:pitest` too. It prints the mutants that survived at the end of its log. **The Maven build is unit + `*IT` +
 linters ONLY.** E2E, smoke and perf are steps of the gate and are in no `mvn` command; do not
 re-add them to the pom.
 
@@ -232,7 +234,7 @@ already tells you your own change is fine.
 - **Test sources do not compile without `-Dtests`** — plain `mvn test-compile` prints "Not compiling test sources".
   Use `mvn test-compile -Dtests -Dcss.build.skip=true`.
 - **PITest needs `-Dskip-linters=false`.** Keep logic in pure static helpers; thin glue reports as `NO_COVERAGE`.
-  It runs alone in ~2m50s: `mvn -o org.pitest:pitest-maven:mutationCoverage -Dtests -Dskip-linters=false
+  In the gate it is the step `java:pitest`. By hand: `mvn -o org.pitest:pitest-maven:mutationCoverage -Dtests -Dskip-linters=false
   -Dcss.build.skip=true` against an existing `target/`, with the report at `target/pit-reports/index.html`.
   **The pom pins `verbosity` to `QUIET`**, which drops the progress spinner (multi-kilobyte runs of backspace
   escapes in the captured log) and every `Minion exited abnormally due to …` warning. Those warnings are noise

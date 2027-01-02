@@ -104,7 +104,7 @@ jobs:
       - name: Check message bundles with AppMessageCoverageTest
         run: mvn test -Dtests -Dtest=AppMessageCoverageTest -Dcss.build.skip=true
 
-  # ---- The gate, split across three jobs ---------------------------------------------------------------
+  # ---- The gate, split across four jobs ----------------------------------------------------------------
   #
   # This used to be ONE job (`test`) running `lint_and_tests.sh docker,java`, and it WAS the release: 25-28
   # minutes of a ~26-minute pipeline, with every other job finishing inside the first six and then waiting.
@@ -127,6 +127,8 @@ jobs:
   # the same reason: a separate job is a separate VM, so each group gets four uncontended cores instead of a
   # quarter share of one box, and the critical path becomes a real max() rather than a contended one.
   #
+  # java:pitest was split out of java:mvn later, for the same reason: see gate-pitest.
+  #
   # What is NOT split, and why - both of these would cost more than they save:
   #   - java:mvn and java:e2e stay together. E2E boots the fast-jar the Maven tier packages, so splitting
   #     them buys nothing (they cannot overlap) and costs an artifact upload/download of target/quarkus-app.
@@ -138,7 +140,7 @@ jobs:
   # Each job asks gate_job_steps.sh which part of the `gate-steps` input is its own, rather than hardcoding
   # its steps: the input has to keep working now that no single job receives it, and one shared answer cannot
   # drift the way four inline YAML copies would. A job with nothing to do SUCCEEDS rather than being skipped -
-  # `publish` needs all three, and GitHub skips a job whose dependency was skipped, so an `if:` here would
+  # `publish` needs all four, and GitHub skips a job whose dependency was skipped, so an `if:` here would
   # silently cancel the release on exactly the runs that narrow the gate.
 
   gate-build:
@@ -158,7 +160,7 @@ jobs:
     # checkout, and runs only once this one is already green.
     #
     # This is the job that carries it because the analysis is a goal of the Maven build, not a step beside
-    # it; the other two gate jobs run no Maven at all.
+    # it, and only java:mvn runs that whole build.
     env:
       SONARQUBE_ANALYSIS: 'true'
       SONARQUBE_HOST_URL: ${{ secrets.SONARQUBE_HOST_URL }}
@@ -273,6 +275,59 @@ jobs:
           fi
 
       - name: Run the Maven build and E2E suite
+        if: steps.gate.outputs.selected != ''
+        env:
+          GATE_SELECTED: ${{ steps.gate.outputs.selected }}
+        run: .github/scripts/lint_and_tests.sh "${GATE_SELECTED}" -v -e
+
+  # The mutation tests: the longest part of the Maven build, which nothing else needs the result of. They compile the sources themselves, in
+  # the gate's own image, so this needs neither the jar of gate-build nor its Node setup.
+  gate-pitest:
+    name: Gate - mutation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      # submodules: code-quality-config holds the linter configs used by the -Dall gate.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Resolve the steps this job owns
+        id: gate
+        env:
+          # Via the environment rather than interpolated straight into the script: a `${{ }}` expansion is
+          # pasted in as TEXT before bash ever sees the line, so a dispatch input containing a quote would
+          # otherwise end the argument and run whatever followed it.
+          GATE_STEPS: ${{ inputs.gate-steps || 'docker,java' }}
+        run: |
+          set -euo pipefail
+          selected="$(.github/scripts/gate_job_steps.sh "${GATE_STEPS}" 'java:pitest')"
+          echo "selected=${selected}" >> "${GITHUB_OUTPUT}"
+          echo "Running: ${selected:-<nothing - not selected by gate-steps>}"
+
+      # Only restored, never saved: gate-build writes the entry, and one writer keeps it current.
+      - name: Resolve today's date for the Maven cache key
+        id: m2_day
+        if: steps.gate.outputs.selected != ''
+        run: |
+          day="$(date -u +%F)"
+          echo "day=${day}" >> "${GITHUB_OUTPUT}"
+
+      - name: Restore the Maven repository
+        if: steps.gate.outputs.selected != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ steps.m2_day.outputs.day }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
+      - name: Run the mutation tests
         if: steps.gate.outputs.selected != ''
         env:
           GATE_SELECTED: ${{ steps.gate.outputs.selected }}
@@ -665,7 +720,7 @@ jobs:
   # preview image build are all green.
   publish:
     name: Publish release
-    needs: [ version, translations, gate-build, gate-image, gate-qodana, perf, preview ]
+    needs: [ version, translations, gate-build, gate-pitest, gate-image, gate-qodana, perf, preview ]
     # Every irreversible act of the release lives in this job, which is what lets the one condition that
     # decides whether to release be expressed as a single `if:` rather than threaded through the steps.
     # Switching this job off is the whole of the dry run.

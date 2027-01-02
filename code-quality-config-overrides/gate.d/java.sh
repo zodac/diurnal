@@ -1,12 +1,13 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # REPO_ROOT, HOST_USER and RUN_LABEL are set by gate.sh, JAVA_FILES and JAVA_INSIGNIFICANT by 00-java-files.sh
 #
-# The JVM gate, instead of the shared java step. Four steps, which `java` runs together:
+# The JVM gate, instead of the shared java step. Five steps, which `java` runs together:
 #
-#   java:mvn     `mvn clean install -Dall`: unit tests, every *IT, and the full lint suite that parent-pom sets up. Drives the CSS build
+#   java:mvn     `mvn clean install -Dall`: unit tests, every *IT, and the lint suite that parent-pom sets up, without PITest. Drives the CSS build
 #                (Node) and packages the fast-jar that java:e2e boots. In an image of its own, not on the host's toolchain
 #   java:e2e     The Playwright UI suite, against that jar. Doesn't build anything
 #   java:smoke   The deployment-smoke suite, against the real production image: its own stack, database and port
+#   java:pitest  The mutation tests: see pitest.sh
 #   java:qodana  Whole-program analysis: see qodana.sh
 #
 # Only java:e2e needs another one. The rest share nothing, so they run at the same time.
@@ -31,6 +32,10 @@ DEV_DB_SERVICE="diurnal-db-dev"
 # Fixed names, so that a run can remove what a killed one left behind
 MVN_BUILD_IMAGE="local/diurnal-mvn:latest"
 MVN_CONTAINER_NAME="diurnal-gate-mvn"
+# java:mvn and java:pitest may resolve the same artifact at the same time, so they lock the local repository with files: Maven's own locks are
+# only for the threads of one process. The path is named as an unmapped UID has no home directory (see build_mvn_docker_cmd)
+MVN_REPOSITORY_ARGS=("-Dmaven.repo.local=${HOME}/.m2/repository" -Daether.syncContext.named.factory=file-lock
+    -Daether.syncContext.named.nameMapper=file-gav)
 # Only for its `docker` command, with which the POM starts the database. The JDK, Maven and Node are those of the Dockerfile
 MVN_DOCKER_CLI_IMAGE="docker:29.10.2-cli"
 
@@ -227,7 +232,7 @@ build_mvn_docker_cmd() {
     [[ -n "${SONARQUBE_HOST_URL}" ]] && MVN_DOCKER_RUN+=(-e SONARQUBE_HOST_URL)
     [[ -n "${SONARQUBE_PAT}" ]] && MVN_DOCKER_RUN+=(-e SONARQUBE_PAT)
 
-    MVN_DOCKER_RUN+=("${MVN_BUILD_IMAGE}" mvn "-Dmaven.repo.local=${HOME}/.m2/repository" -Ddb.lifecycle.skip=true)
+    MVN_DOCKER_RUN+=("${MVN_BUILD_IMAGE}" mvn "${MVN_REPOSITORY_ARGS[@]}" -Ddb.lifecycle.skip=true)
 }
 
 # Starts the database, and with it DEV_DB_NETWORK, before the Maven container that joins it. The POM can't do so itself here: it runs inside
@@ -250,7 +255,7 @@ sweep_mvn() {
 
 step_java_mvn() {
     local release_version
-    local -a mvn_args=(clean install -Dall) sonar_args=()
+    local -a mvn_args=(clean install -Dall -Dpitest-skip=true) sonar_args=()
     MVN_DOCKER_RUN=()
     assert_test_port_free
     assert_dev_db_port_free

@@ -28,6 +28,9 @@
              inside it. So the script brings the database up first and Maven simply uses it. -->
         <db.lifecycle.skip>false</db.lifecycle.skip>
 
+        <!-- Where the build writes. Only the gate's java:pitest step sets another one, as it runs beside java:mvn, which cleans target/ -->
+        <build-directory>${project.basedir}/target</build-directory>
+
         <!-- Inherited from parent-pom, but defined here for version update testing -->
         <java-release>27</java-release>
         <maven-release>3.10.3</maven-release>
@@ -41,6 +44,7 @@
         <!-- PITest tuning knobs, read by the pitest-maven <configuration> below. Properties rather than
              literals so a run can be re-scoped from the command line without editing this file - see the
              comment there for why that indirection is load-bearing. -->
+        <pitest-skip>${skip-linters}</pitest-skip>
         <pitest-threads>4</pitest-threads>
         <pitest-verbosity>QUIET</pitest-verbosity>
 
@@ -222,6 +226,7 @@
     </dependencies>
 
     <build>
+        <directory>${build-directory}</directory>
         <!-- Filter ONLY META-INF/microprofile-config.properties (to substitute ${maven.build.timestamp}),
              leaving every other resource — crucially application.properties, whose ${TZ:UTC}-style
              Quarkus config expressions must survive verbatim — copied unfiltered. -->
@@ -514,9 +519,21 @@
                 <artifactId>pitest-maven</artifactId>
                 <!-- We want the mutation testing to verify the unit tests only, so we exclude the ITs -->
                 <configuration>
+                    <!-- Both jars register listeners that JUnit calls for every launcher session, and PITest starts a session per test that it
+                         runs: each then built a Quarkus class loader and a whole SmallRye config, which no unit test uses. Without them the
+                         mutation tests of `transfer` took 142s instead of 187s, and killed the same mutants. -->
+                    <classpathDependencyExcludes>
+                        <classpathDependencyExclude>io.quarkus:quarkus-junit</classpathDependencyExclude>
+                        <classpathDependencyExclude>io.quarkus:quarkus-junit-config</classpathDependencyExclude>
+                    </classpathDependencyExcludes>
                     <excludedTestClasses>
                         <param>*IT</param>
                     </excludedTestClasses>
+                    <!-- The CSV is what the gate's java:pitest step reads the surviving mutants from -->
+                    <outputFormats combine.self="override">
+                        <param>HTML</param>
+                        <param>CSV</param>
+                    </outputFormats>
                     <!-- Set the JBoss LogManager property before JUL is touched in minion JVMs, to silence the
                          "LogManager accessed before ... system property was set" warning. -->
                     <jvmArgs>
@@ -532,6 +549,8 @@
                          <configuration> silently WINS over the plugin's own -D user property, so the
                          `-Dpitest-threads` / `-Dpitest-verbosity` overrides this comment and the `gate` skill
                          both promise did nothing at all until they were named here. -->
+                    <!-- Follows the other linters, unless the gate turns it off in java:mvn: it has a step for it, java:pitest -->
+                    <skip>${pitest-skip}</skip>
                     <threads>${pitest-threads}</threads>
                     <verbosity>${pitest-verbosity}</verbosity>
                 </configuration>
