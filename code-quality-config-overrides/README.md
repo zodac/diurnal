@@ -14,6 +14,7 @@ It also holds what diurnal adds to the shared gate and version updater of the su
 - `gate.conf` and `update.conf`: settings.
 - `gate.d/`: the project's own steps. `java.sh` replaces the shared step of that name.
 - `update.d/`: the project's own version updates.
+- `flyway-postgres.sh`: which PostgreSQL versions Flyway supports. The gate fails on a newer one, and the updater reports it as blocked.
 
 None of the tools' files is found by convention. The steps in `gate.d/` point each tool at its file: Grype with `--config`, Qodana with
 `--config`, and SonarQube by having its properties read out and passed as `-D`s. `pom.xml` names Checkstyle's, in
