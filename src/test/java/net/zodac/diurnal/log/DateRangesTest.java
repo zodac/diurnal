@@ -75,19 +75,20 @@ class DateRangesTest {
             .as("a rejected date should carry the shared API error body, not RESTEasy's default")
             .isThrownBy(() -> DateRanges.requireDate("start", "not-a-date"))
             .satisfies(exception -> {
-                final Response response = exception.getResponse();
-                assertThat(response.getStatus())
-                    .as("a rejected date should map to a 400")
-                    .isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
-                assertThat(response.getMediaType())
-                    .as("the error body should be JSON")
-                    .isEqualTo(MediaType.APPLICATION_JSON_TYPE);
-                assertThat(response.getEntity())
-                    .as("the body should be the shared ApiErrorResponse shape")
-                    .isInstanceOf(ApiErrorResponse.class);
-                assertThat(((ApiErrorResponse) response.getEntity()).message())
-                    .as("the JSON message should match the exception message")
-                    .contains("not a valid ISO-8601 date");
+                try (final Response response = exception.getResponse()) {
+                    assertThat(response.getStatus())
+                        .as("a rejected date should map to a 400")
+                        .isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
+                    assertThat(response.getMediaType())
+                        .as("the error body should be JSON")
+                        .isEqualTo(MediaType.APPLICATION_JSON_TYPE);
+                    assertThat(response.getEntity())
+                        .as("the body should be the shared ApiErrorResponse shape")
+                        .isInstanceOf(ApiErrorResponse.class);
+                    assertThat(((ApiErrorResponse) response.getEntity()).message())
+                        .as("the JSON message should match the exception message")
+                        .contains("not a valid ISO-8601 date");
+                }
             });
     }
 }
